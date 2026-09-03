@@ -217,8 +217,11 @@ Example:
   filtering in DuckDB). This is the third known legacy→Supabase fidelity gap, alongside `bbs_network`
   (no secondary links, no percentile scaling) and `bbs_tracking_series` (averages unweighted by
   `base_n_population`). Confirmed 2026-09-01 — see BITACORA.md. **The filters are still shown in the
-  Scope Bar and still do nothing**: the agreed fix is to add the dimension to the marts, which needs
-  the business to define the cuts first.
+  Scope Bar and still do nothing in production.** The agreed fix is respondent-level data in
+  Postgres, scoped to gender / NSE / age — state was dropped 2026-09-02 because ~440 respondents per
+  study over 32 states cannot produce a reportable number. Phase 1 (rebuilding the respondent tables
+  of 27 lagging studies) is done: 50 of 51 studies now carry those three dimensions, so the `legacy`
+  path filters correctly across almost the whole corpus.
 - Respondent-level filtering in Tracking/Network is expensive, **but only on the `legacy` path**,
   which production does not execute. Do not treat it as a production bottleneck.
 - Supabase Storage answers **HTTP 429** when a request fans out reads across all ~51 studies, and

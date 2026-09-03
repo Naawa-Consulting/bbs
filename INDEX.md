@@ -172,6 +172,7 @@ Todo el frontend pasa por aquí; nunca se llama a FastAPI o Supabase directo des
 | app/data/rule_engine.py | Motor de reglas de clasificación/inferencia de mapeo. |
 | app/data/market_lens.py | Resolución de clasificación de mercado (sector/subsector/categoría) por estudio. |
 | app/data/demographics.py | Config y utilidades de dimensiones demográficas. |
+| app/data/respondent_push.py | Carga a Postgres de los datos a nivel respondiente de un estudio (`respondent_demographics` + `respondent_facts`). Escribe directo por PostgREST en lotes, no por el callback a Vercel — no cabe en su límite de 4.5 MB. Borra y reinserta por estudio, y solo marca `study_catalog.has_respondent_data` cuando la carga terminó entera. |
 | app/data/study_config.py | Detección de columnas base (`detect_base_columns`) por estudio; también `load_methodology_overrides`/`save_methodology_overrides` (blob separado, sobrevive al guardado de columnas base). |
 | app/data/warehouse.py | Helpers de acceso a datos (parquet/csv/json) respaldados por Supabase Storage — reemplazó el acceso a disco local + DuckDB en `data/warehouse.duckdb`. |
 | app/data/standardize.py | Placeholder — estandarización de esquemas cliente-específicos (no implementado aún). |
@@ -213,6 +214,10 @@ no está trackeado en git.
 | 027_market_lens_footwear.sql | Agrega Calzado/Calzado deportivo a los fallbacks `bbs_market_subsector`/`bbs_market_category` (mismo patrón que 013 para bebidas). |
 | 029_brand_options_rpc.sql | `bbs_brand_options` — tuplas distintas (marca × taxonomía) uniendo `journey_metrics` y `touchpoint_metrics`, para el filtro de Brands de la Scope Bar. Sustituye el escaneo completo de touchpoints (5.01 MB → 82.7 kB en el peor caso). |
 | 030_journey_table_multi_honor_response_mode.sql | `bbs_journey_table_multi` ahora materializa solo el row-set que cada `response_mode` consume; antes devolvía los tres siempre (los 3 modos pesaban lo mismo, 2.74 MB). Paridad 7/7 verificada por hash antes de aplicar. |
+| 031_respondent_level_tables.sql | `respondent_demographics` + `respondent_facts` — los datos a nivel persona que la segmentación demográfica necesita, más la marca `study_catalog.has_respondent_data`. |
+| 032_bbs_pct_helper.sql | `bbs_pct` — la regla de redondeo que hace que Postgres dé el mismo número que Python (dividir en float64 + redondear al par). Toda consulta que calcule porcentajes a nivel respondiente debe usarla. |
+| 033_bbs_parity_check.sql | `bbs_parity_check` — arnés que recalcula desde `respondent_facts` y compara contra `journey_metrics`. Validó la fase 2 (706/706 sin diferencias) y sirve para la fase 3. |
+| 034_respondent_facts_index_fix.sql | Índice `(study_id, respondent_no)` en lugar de `(study_id)`: 320 ms → 30.9 ms en una consulta filtrada. |
 | 028_market_lens_automotive_and_smartphones.sql | Agrega Automotriz (Vehículos de pasajeros/híbridos) y Tecnología→Hardware→Teléfonos celulares a los fallbacks `bbs_market_sector`/`bbs_market_subsector`/`bbs_market_category` — primeras categorías con `market_sector` propio ("Automotive"/"Technology") en vez de heredar el genérico de su sector estándar. |
 
 ## [data/](data/) — warehouse local (no trackeado en git)

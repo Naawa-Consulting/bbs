@@ -37,7 +37,8 @@ export async function POST(request: NextRequest) {
     body?.studies,
     body?.taxonomy,
     body?.demographics,
-    typeof body?.pushed_by === "string" ? body.pushed_by : null
+    typeof body?.pushed_by === "string" ? body.pushed_by : null,
+    body?.respondents
   );
 
   return NextResponse.json(result);
