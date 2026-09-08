@@ -17,10 +17,13 @@ _Última actualización: 2026-09-02_
   with a category selected, and from **12.05 MB to 2.25 MB** unscoped. The shared
   `question_map_v0.csv` is retired (archived under `warehouse/_archive/`), which removes the root
   cause of the Question Mapper race rather than mitigating it.
-- Still open from that phase: the demographic-filter gap (the user chose to fix it properly by adding
-  a demographic dimension to the marts — blocked on defining which cuts the business uses; the
-  filters stay visible and inert until then), the Agent's data access rework, and hardening
-  `analytics.py` against Storage's HTTP 429 on multi-study fan-out.
+- **The demographic-filter gap is closed (2026-09-02).** Respondent-level data now lives in Postgres
+  and all four analytics RPCs apply gender / NSE / age; state was dropped as unreportable at these
+  sample sizes. Unfiltered output is byte-identical to before, verified by hash. See BITACORA.md
+  2026-09-02 and `supabase/sql/031`-`037`.
+- Still open from that phase: the small-sample warning (decided: warn, never hide), the Agent's data
+  access rework, hardening `analytics.py` against Storage's HTTP 429 on multi-study fan-out, and one
+  more optimization pass on filtered Tracking (1.6 s worst case measured).
 - Vercel + Supabase deployment mode is live in read-only beta alongside the legacy FastAPI backend
   (`BBS_DATA_SOURCE` switches between them; see "Vercel + Supabase Deployment Mode" below).
 - Push no longer scans the full curated corpus per study pushed: the 3 cross-study imputation rate
@@ -210,7 +213,15 @@ Example:
 ## Known Constraints
 - Some historical studies have incomplete stages; model handles missingness without zero imputation.
 - Taxonomy metadata gaps may produce `Unassigned` buckets.
-- **Demographic filters (Gender/NSE/State/Age) are a no-op in `supabase` mode (production).**
+- **Demographic filters now work in `supabase` mode** (gender / NSE / age; state was dropped
+  2026-09-02 because ~440 respondents per study over 32 states cannot produce a reportable number).
+  All four analytics RPCs compute over respondent-level data when a demographic filter is present,
+  and keep serving the pre-aggregated tables when it is not — so unfiltered output is byte-identical
+  to before. Verified against the `legacy` path: touchpoints 4,620/4,620 values, Journey 495/588 with
+  every difference accounted for (92 by the agreed imputation-rescaling behavior, 1 by a documented
+  ±0.1 rounding limit). See BITACORA.md 2026-09-02 and `supabase/sql/031`-`037`.
+- The former no-op behavior, for the record: **Demographic filters used to be a no-op in `supabase`
+  mode.**
   `journey_metrics`/`touchpoint_metrics` are aggregated at `study × brand [× touchpoint]` with no
   demographic dimension, and none of the four analytics RPCs accept those parameters — the Next
   gateway sends them and the RPC silently ignores them. They do work in `legacy` mode (respondent-level

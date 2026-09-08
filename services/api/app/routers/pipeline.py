@@ -724,6 +724,41 @@ def _run_push_job(job_id: str, study_ids: list[str], callback_url: str) -> None:
             )
         else:
             logger.info("Push callback to %s succeeded (%s) for job %s", callback_url, resp.status_code, job_id)
+            # Con journey_metrics ya actualizado, se refresca la instantanea de tasas del
+            # modelo de imputacion que usan las consultas filtradas por demograficos
+            # (supabase/sql/035). Tiene que ir DESPUES del callback: es el callback el que
+            # hace el upsert a journey_metrics, que es de donde se entrena el modelo.
+            # Las constantes de negocio se pasan desde aqui para que no se dupliquen en SQL.
+            # Un fallo aqui no invalida el Push: la instantanea anterior sigue sirviendo y
+            # solo queda un poco desactualizada.
+            try:
+                from datetime import datetime as _dt
+
+                from app.routers.analytics import (
+                    CONSIDERATION_EXCLUDED_MARKET_CATEGORIES,
+                    CONSIDERATION_INVALID_YEAR,
+                    CONSIDERATION_TRAIN_MIN_YEAR,
+                )
+                from app.storage.postgres_rpc import get_postgres_rpc
+
+                filas = get_postgres_rpc().call(
+                    "bbs_refresh_rate_model_snapshot",
+                    {
+                        "p_min_year": CONSIDERATION_TRAIN_MIN_YEAR,
+                        "p_invalid_year": CONSIDERATION_INVALID_YEAR,
+                        "p_max_year": _dt.utcnow().year + 1,
+                        "p_excluded_market_categories": sorted(
+                            CONSIDERATION_EXCLUDED_MARKET_CATEGORIES
+                        ),
+                    },
+                )
+                logger.info("rate model snapshot refrescada (%s filas) tras el job %s", filas, job_id)
+            except Exception:
+                logger.exception(
+                    "no se pudo refrescar la rate model snapshot tras el job %s "
+                    "(el Push si termino; las consultas filtradas usaran la instantanea previa)",
+                    job_id,
+                )
     except Exception as exc:
         logger.exception("Push job %s failed before reporting results", job_id)
         try:
