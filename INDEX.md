@@ -22,6 +22,7 @@ estructura.
 | [LICENSE](LICENSE) | Licencia del repositorio. |
 | [.editorconfig](.editorconfig) | Reglas de formato de editor (indentación, EOL). |
 | [.gitattributes](.gitattributes) | Normalización de line endings en git. |
+| [.claude/launch.json](.claude/launch.json) | Config de preview del dev server web (`npm run dev` con `NODE_OPTIONS=--use-system-ca`). |
 | [.gitignore](.gitignore) | Excluye `node_modules`, `.next`, `.venv`, `data/`, `*.parquet`, `.env*`, contrato SQL borrador. |
 
 ## [apps/web/](apps/web/) — Frontend Next.js
@@ -30,7 +31,8 @@ estructura.
 | package.json | Scripts (`dev`/`build`/`lint`/`start`) y dependencias (Next 14, ECharts, Radix, Supabase JS, xlsx). |
 | next.config.js | Rewrites `/analytics/*`, `/filters/*`, `/network` → `/api/*` (desacopla frontend del data source activo). |
 | tsconfig.json | TS strict mode, paths de Next. |
-| tailwind.config.js / postcss.config.js | Configuración de Tailwind. |
+| tailwind.config.js / postcss.config.js | Configuración de Tailwind: tokens del rediseño naawa (colores, fuentes, radios y sombras en cero). |
+| public/brand/naawa-logo.svg | Logo de naawa para el pie («un producto naawa»), tomado del lienzo de diseño. |
 | README.md | Notas propias del paquete web (setup rápido). |
 
 ### apps/web/src/app — páginas (App Router)
@@ -40,7 +42,7 @@ estructura.
 | page.tsx | Redirige `/` → `/journey`. |
 | globals.css | Estilos globales Tailwind. |
 | journey/page.tsx | Página Journey (funnel, benchmarks, heatmap). |
-| demand-network/page.tsx | Página Network (grafo de touchpoints/demanda). |
+| demand-network/page.tsx | Página Network: encabezado, barra de vistas (Red, Matriz, Flujo, Por sector, En el tiempo) con Agrupar / Resaltar / Métrica. |
 | tracking/page.tsx | Página Tracking (comparación por periodo). |
 | admin/page.tsx, admin/components/DataOpsPanel.tsx | Panel Admin — operaciones de datos (upload/jobs/publish), legado del módulo `/data`. |
 | data/page.tsx, data/components/DataOpsPanel.tsx | Página `/data` — UI operativa de ingesta: sube `.sav`, corre jobs, publica versiones a Supabase. |
@@ -97,33 +99,37 @@ Todo el frontend pasa por aquí; nunca se llama a FastAPI o Supabase directo des
 |---|---|
 | FilterBar.tsx | Barra de filtros (legado/genérica). |
 | JourneyChart.tsx | Gráfico ECharts de Journey. |
-| NetworkCanvas.tsx | Canvas del grafo de Network. |
 | StudySelector.tsx | Selector de estudio(s). |
-| layout/AppShell.tsx | Shell de la app: monta `TopNav` + `ScopeBar` + `ScopeProvider`, oculta chrome en `/auth`. |
+| layout/AppShell.tsx | Shell de la app: monta `TopNav` + `ScopeBar` + `ScopeProvider` + `SiteFooter`, oculta chrome en `/auth`. |
+| layout/SiteFooter.tsx | Pie de página: logo de naawa y «Datos actualizados» (de `NEXT_PUBLIC_BBS_DATA_UPDATED_AT`). |
 | layout/TopNav.tsx | Navegación superior; oculta ítems según `authz.role`/`is_admin_module_allowed`. |
 | layout/ScopeBar.tsx | Barra de filtros globales (Sector/Subsector/Categoría, Brands, demo, años). |
 | layout/ScopeProvider.tsx | Contexto React de la Scope Bar; carga opciones y ejecuta queries de Journey/Touchpoints. |
-| demand-network/ControlsToolbar.tsx | Controles de Network (métrica, layout, distancia). |
+| demand-network/ControlsToolbar.tsx | Controles del panel avanzado de Network (marcas, métrica, opciones del grafo). |
 | demand-network/graphUtils.ts | Utilidades de layout/cálculo del grafo. |
-| demand-network/views/DemandNetworkView.tsx | Vista principal del grafo de demanda. |
-| demand-network/views/MatrixView.tsx | Vista de matriz touchpoint × brand. |
-| demand-network/views/SankeyView.tsx | Vista Sankey del flujo de demanda. |
-| demand-network/views/SmallMultiplesView.tsx | Vista de pequeños múltiplos por segmento. |
-| demand-network/views/TimeView.tsx | Vista temporal del grafo. |
+| demand-network/views/RadialNetworkView.tsx | Vista «Red»: red radial marcas ↔ touchpoints sobre Verde Marca, panel de lectura y cifras. |
+| demand-network/views/NetworkFigure.tsx | Marco común de las vistas (etiqueta, título, nota, fuente) y segmentado. |
+| demand-network/views/entityTable.ts | Tabla entidad × touchpoint compartida por Matriz, Flujo y Por sector. |
+| demand-network/mediaTypes.ts | Clasificación de touchpoints en 6 tipos de medio. |
+| demand-network/views/MatrixView.tsx | Vista «Matriz»: entidades × touchpoints con escala secuencial. |
+| demand-network/views/SankeyView.tsx | Vista «Flujo»: de cada entidad a sus touchpoints principales (SVG propio). |
+| demand-network/views/SmallMultiplesView.tsx | Vista «Por sector»: una tarjeta por entidad con su top 5/10. |
+| demand-network/views/TimeView.tsx | Vista «En el tiempo»: pide la red por año y grafica la métrica por touchpoint. |
 | demand-network/views/helpers.ts, types.ts | Helpers y tipos compartidos de las vistas de Network. |
 
 ### apps/web/src/features — lógica específica de página
 | Archivo | Descripción |
 |---|---|
-| journey/components/*.tsx | `FocusBar`, `HeroSankey`, `JourneyDataValidationTables`, `JourneyHeatmapTable`, `JourneyInsights`, `JourneyKpiStrip`, `TimeScrubber` — piezas de UI de la página Journey. |
+| journey/components/*.tsx | `FocusPicker` (selectores Foco y Comparar con), `JourneyFlow` (Gráfica 1 y `FocusKpis` del rediseño naawa), `JourneyDataValidationTables`, `JourneyHeatmapTable`, `JourneyInsights`, `TimeScrubber` — piezas de UI de la página Journey. `FocusBar`, `HeroSankey` y `JourneyKpiStrip` quedaron sin uso tras el rediseño. |
 | journey/data/README.md | Notas sobre el modelo de datos de Journey. |
 | journey/data/journeySchema.ts | Tipos/schema de la respuesta de Journey. |
 | journey/data/journeyDerived.ts | Cálculos derivados (deltas, índices) sobre datos de Journey. |
 | journey/data/journeySelectors.ts | Selectores memoizados sobre el estado de Journey. |
 | journey/data/journeyTransforms.ts | Transformaciones de la respuesta cruda a modelos de UI. |
 | journey/data/journeyDataSanity.ts | Validaciones de sanidad de datos antes de render. |
+| journey/data/stageNames.ts | Nombres de etapa en español y formatos de pts / % compartidos por los textos de Journey. |
 | journey/heatmap/buildJourneyHeatmap.ts | Construye la matriz del heatmap (benchmarks + marcas). |
-| journey/insights/generateJourneyInsights.ts | Genera insights textuales a partir del modelo Journey. |
+| journey/insights/generateJourneyInsights.ts | Genera los hallazgos (textos en español) a partir del modelo Journey. |
 | tracking/components/TrackingCharts.tsx | Gráficos de series de Tracking. |
 | tracking/components/TrackingComparisonTable.tsx | Tabla de comparación por periodo. |
 | tracking/components/TrackingKpiStrip.tsx | Tira de KPIs de Tracking. |
@@ -220,6 +226,8 @@ no está trackeado en git.
 | 035_rate_model_snapshot.sql | `bbs_round1` + `rate_model_snapshot` (formato largo) + `bbs_refresh_rate_model_snapshot` + `bbs_resolve_rate`. Instantánea de las tasas del modelo de imputación, que el Push refresca, para que una consulta filtrada pueda rellenar una métrica sin base suficiente sin pagar los 1.4 s del entrenamiento. |
 | 036_journey_demographic_filters.sql | `bbs_journey_rows_filtered` + el cableado en `bbs_journey_table_multi`: los filtros de género/NSE/edad de la Scope Bar ya filtran de verdad en Journey. Sin filtro devuelve la tabla agregada tal cual (regresión verificada por hash); con filtro calcula sobre `respondent_facts`. |
 | 037_touchpoints_network_tracking_filters.sql | `bbs_touchpoint_rows_filtered` + el cableado de `bbs_touchpoints_table_multi`, `bbs_network` y `bbs_tracking_series`. Cierra la fase 3: las cuatro consultas aplican género/NSE/edad. Touchpoints verificado en paridad exacta (4,620/4,620) contra legacy. |
+| 038_touchpoint_conditional_metrics.sql | `bbs_refresh_touchpoint_conditional(study_ids)`: llena `touchpoint_metrics.consideration/purchase` (condicionales al recall en el touchpoint, en %), que estaban vacías. Aplicada y corrida sobre todo (9,315 filas). Se llama tras cada Push desde `finalizePush`. |
+| 039_touchpoint_filtered_conditional.sql | `bbs_touchpoint_rows_filtered` con consideración y compra condicionales también bajo filtros demográficos. Recall filtrado sin cambio (verificado por hash). |
 | 034_respondent_facts_index_fix.sql | Índice `(study_id, respondent_no)` en lugar de `(study_id)`: 320 ms → 30.9 ms en una consulta filtrada. |
 | 028_market_lens_automotive_and_smartphones.sql | Agrega Automotriz (Vehículos de pasajeros/híbridos) y Tecnología→Hardware→Teléfonos celulares a los fallbacks `bbs_market_sector`/`bbs_market_subsector`/`bbs_market_category` — primeras categorías con `market_sector` propio ("Automotive"/"Technology") en vez de heredar el genérico de su sector estándar. |
 

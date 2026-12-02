@@ -1,5 +1,3 @@
-import type { HoveredLink } from "../../NetworkCanvas";
-
 export type DNNode = {
   id: string;
   type: string;
@@ -28,21 +26,4 @@ export type DNLink = {
 };
 
 export type DNMetric = "recall" | "consideration" | "purchase";
-export type DNLayout = "auto" | "spacious";
-export type DNDistanceMode = "off" | "consideration" | "purchase";
-export type DNSecondaryCluster = "off" | "category";
-export type DNViewMode = "network" | "matrix" | "sankey" | "multiples";
-
-export type DNViewCommonProps = {
-  nodes: DNNode[];
-  links: DNLink[];
-  metricMode: DNMetric;
-  selectedNodeId: string | null;
-  activeNodeId: string | null;
-  activeLinkId: string | null;
-  lockedBrandIds: string[];
-  height: string;
-  onHoverNode: (node: DNNode | null) => void;
-  onHoverLink: (link: HoveredLink | null) => void;
-  onSelectNode: (node: DNNode | null) => void;
-};
+export type DNViewMode = "radial" | "matrix" | "sankey" | "multiples" | "time";

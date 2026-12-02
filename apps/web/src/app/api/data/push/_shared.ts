@@ -522,6 +522,29 @@ export async function finalizePush(
       summary.respondent_failures = respondents.failed;
     }
 
+    // computePushSummary acaba de reescribir touchpoint_metrics sin consideración ni compra por
+    // touchpoint: se derivan de respondent_facts (ya cargado por FastAPI). Si falla, el Push sigue
+    // siendo válido; solo quedan vacías esas dos métricas en Network. Ver supabase/sql/038.
+    if (studyIds.length) {
+      const refresh = await supabaseAdminPostgrest("rpc/bbs_refresh_touchpoint_conditional", {
+        method: "POST",
+        body: { p_study_ids: studyIds },
+      }).catch((error: unknown) => ({ response: null, data: error instanceof Error ? error.message : String(error) }));
+      if (!refresh.response?.ok) {
+        await supabaseAdminPostgrest("ingestion_job_logs", {
+          method: "POST",
+          body: [
+            {
+              job_id: jobId,
+              level: "warn",
+              message: "No se pudieron calcular consideración y compra por touchpoint.",
+              context: { detail: refresh.data },
+            },
+          ],
+        }).catch(() => undefined);
+      }
+    }
+
     await supabaseAdminPostgrest("ingestion_jobs?id=eq." + jobId, {
       method: "PATCH",
       body: {

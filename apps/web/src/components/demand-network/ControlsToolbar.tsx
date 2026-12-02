@@ -46,17 +46,17 @@ type ChipSelectProps<T extends string | number> = {
   onChange: (value: T) => void;
 };
 
-const groupLabelClass = "text-[10px] font-semibold uppercase tracking-wide text-slate";
-const groupBoxClass = "flex items-center gap-1 rounded-full border border-ink/10 bg-white/90 p-1";
-const chipBaseClass =
-  "rounded-full border px-3 py-1 text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200";
+// Estilo del sistema naawa: segmentos con filete, activo en Verde Marca, sin radios ni sombras.
+const groupLabelClass = "etiqueta";
+const groupBoxClass = "flex items-center divide-x divide-filete border border-borde bg-white";
+const chipBaseClass = "min-h-[32px] px-3 text-xs font-medium transition-colors";
 
 export function Toolbar({ children, className }: ToolbarProps) {
   return (
     <div
-      className={`rounded-2xl border border-ink/10 bg-slate-50/80 p-3 shadow-sm ${className || ""}`.trim()}
+      className={`border border-filete bg-white p-3 ${className || ""}`.trim()}
     >
-      <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap pb-1">{children}</div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">{children}</div>
     </div>
   );
 }
@@ -65,14 +65,13 @@ export function ToolbarGroup({ label, tooltip, children }: ToolbarGroupProps) {
   return (
     <div className="inline-flex items-center gap-2">
       <div
-        className="flex items-center gap-2 rounded-xl border border-transparent px-1 py-0.5"
+        className="flex items-center gap-2"
         title={tooltip}
         aria-label={tooltip || label}
       >
         <span className={groupLabelClass}>{label}</span>
         <div className={groupBoxClass}>{children}</div>
       </div>
-      <span className="h-5 w-px bg-ink/10 last:hidden" />
     </div>
   );
 }
@@ -87,8 +86,8 @@ export function ChipToggle({ label, active, disabled, tooltip, onClick }: ChipTo
       onClick={onClick}
       className={`${chipBaseClass} ${
         active
-          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700"
-          : "border-ink/10 bg-white text-slate hover:border-ink/20"
+          ? "bg-marca text-white"
+          : "bg-white text-tinta hover:bg-niebla"
       } ${disabled ? "cursor-not-allowed opacity-50" : ""}`}
     >
       {label}
@@ -138,7 +137,7 @@ export function ChipSelect<T extends string | number>({
       </label>
       <select
         id={`chip-select-${label}`}
-        className="rounded-full border border-ink/10 bg-white px-3 py-1 text-[11px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200"
+        className="h-8 border border-borde bg-white px-2 text-xs text-tinta"
         value={String(value)}
         title={tooltip}
         aria-label={tooltip || label}
