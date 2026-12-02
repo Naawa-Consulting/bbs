@@ -12,9 +12,8 @@ _Última actualización: 2026-12-02_
 
 - **Rediseño visual con la marca naawa en curso.** El diseño está en el lienzo «BBS ·
   rediseño naawa» (claude.ai/artifact/PumKYZnF7AiScaAhyZS77p). Ya implementados en `apps/web`: tokens,
-  fuentes, header, Scope Bar, pie de página, **Journey**, **Network** y **Tendencias** (base y Network
-  commiteados en la rama `rediseno-naawa`; Journey y Tendencias sin commit). Falta
-  **Agente**. Detalle y pendientes en BITACORA.md, entrada 2026-12-02.
+  fuentes, header, Scope Bar, pie de página, **Journey**, **Network**, **Tendencias** y **Agente**. Base,
+  Network y Tendencias están commiteados en la rama `rediseno-naawa`; Journey y Agente, sin commit. Detalle y pendientes en BITACORA.md, entrada 2026-12-02.
 
 - **v2 Fase 0 is done: diagnostic (BITACORA 2026-09-01 cont. 9) + all three P0 items shipped
   (BITACORA 2026-09-02).** The framing that drove it: production runs in `supabase` mode, so the
