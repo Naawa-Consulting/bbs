@@ -76,12 +76,12 @@ const convVal = (brand: JourneyBrandAggregate, fromStage: JourneyStage, toStage:
 const isAdAwarenessStage = (stage: JourneyStage) => stage === "Ad Awareness";
 
 const stageLabel = (stage: JourneyStage) => {
-  if (stage === "Brand Awareness") return "Brand Awareness";
+  if (stage === "Brand Awareness") return "Awareness";
   if (stage === "Ad Awareness") return "Ad Awareness";
-  if (stage === "Brand Consideration") return "Brand Consideration";
-  if (stage === "Brand Purchase") return "Brand Purchase";
-  if (stage === "Brand Satisfaction") return "Brand Satisfaction";
-  return "Brand Recommendation";
+  if (stage === "Brand Consideration") return "Consideración";
+  if (stage === "Brand Purchase") return "Compra";
+  if (stage === "Brand Satisfaction") return "Satisfacción";
+  return "Recomendación";
 };
 
 export function buildJourneyHeatmap(
@@ -151,7 +151,7 @@ export function buildJourneyHeatmap(
     const toStage = conversionStages[i + 1];
     columns.push({
       key: `conv:${fromStage}->${toStage}`,
-      label: `${stageLabel(fromStage)} -> ${stageLabel(toStage)}`,
+      label: `${stageLabel(fromStage)} → ${stageLabel(toStage)}`,
       group: "conversion",
       fromStage,
       toStage,
@@ -160,7 +160,7 @@ export function buildJourneyHeatmap(
   }
   columns.push({ key: "csat", label: "CSAT", group: "metric", clamp: 0.15 });
   columns.push({ key: "nps", label: "NPS", group: "metric", clamp: 0.15 });
-  columns.push({ key: "journey_index", label: "Journey Index", group: "metric", clamp: 20 });
+  columns.push({ key: "journey_index", label: "Índice", group: "metric", clamp: 20 });
 
   const selectionBenchmark = options?.selectionBenchmark ?? {
     aggregate: model.benchmarkStageAggregates,
@@ -261,13 +261,13 @@ export function buildJourneyHeatmap(
   const rows: HeatmapRow[] = [
     {
       key: "benchmark-global",
-      brandName: "Global Benchmark",
+      brandName: "Benchmark global",
       isBenchmark: true,
       cells: createBenchmarkCells(globalBenchmark.aggregate, globalBenchmark.journeyIndex, globalBenchmarkSampleN),
     },
     {
       key: "benchmark-selection",
-      brandName: "Selection Benchmark",
+      brandName: "Benchmark de la selección",
       isBenchmark: true,
       cells: createBenchmarkCells(
         selectionBenchmark.aggregate,

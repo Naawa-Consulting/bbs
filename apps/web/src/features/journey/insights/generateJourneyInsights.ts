@@ -1,4 +1,5 @@
 import type { JourneyBrandAggregate, JourneyModel, JourneyStage } from "../data/journeySchema";
+import { pctEs, pts, signedPts, stageNameEs } from "../data/stageNames";
 
 export type JourneyInsight = {
   id: string;
@@ -17,9 +18,6 @@ type InsightOptions = {
   focusBrandName?: string | null;
   compareBrandName?: string | null;
 };
-
-const pct = (value: number | null | undefined) =>
-  typeof value === "number" ? `${(value * 100).toFixed(1)} pts` : "--";
 
 const coverageLevel = (studies: number, totalStudies: number) => {
   const ratio = totalStudies > 0 ? studies / totalStudies : 0;
@@ -70,8 +68,10 @@ export function generateJourneyInsights(
     const score = Math.abs(link.dropAbs) * coverageWeight(cov);
     candidates.push({
       id: `drop-${focusBrand.key}-${link.fromStage}-${link.toStage}`,
-      title: "Mayor caida del funnel",
-      description: `${link.fromStage} -> ${link.toStage}: -${pct(link.dropAbs)} (vs bench -${pct(benchDrop)})`,
+      title: "Salida entre etapas",
+      description: `De ${stageNameEs(link.fromStage)} a ${stageNameEs(link.toStage)} salen ${pts(link.dropAbs)} de la base${
+        typeof benchDrop === "number" ? `; en el benchmark salen ${pts(benchDrop)}` : ""
+      }.`,
       severity: "warning",
       relatedLink: { fromStage: link.fromStage, toStage: link.toStage },
       coverage: { level: cov, studies: link.linkCoverageStudies, totalStudies },
@@ -89,8 +89,8 @@ export function generateJourneyInsights(
     const score = Math.abs(delta) * coverageWeight(cov);
     candidates.push({
       id: `stage-${focusBrand.key}-${stage.stage}`,
-      title: delta >= 0 ? "Fortaleza vs benchmark" : "Oportunidad vs benchmark",
-      description: `${stage.stage}: ${delta >= 0 ? "+" : ""}${pct(delta)} vs benchmark`,
+      title: delta >= 0 ? "Fortaleza frente al benchmark" : "Oportunidad frente al benchmark",
+      description: `${stageNameEs(stage.stage)} llega al ${pctEs(stage.value)} de la base, ${signedPts(delta)} frente al benchmark (${pctEs(bench)}).`,
       severity: delta >= 0 ? "positive" : "warning",
       relatedStage: stage.stage,
       coverage: { level: cov, studies: stage.stageCoverageStudies, totalStudies },
@@ -108,8 +108,11 @@ export function generateJourneyInsights(
     const score = Math.abs(delta) * coverageWeight(cov);
     candidates.push({
       id: `conv-${focusBrand.key}-${link.fromStage}-${link.toStage}`,
-      title: delta >= 0 ? "Conversion destacada" : "Conversion por debajo de benchmark",
-      description: `${link.fromStage} -> ${link.toStage}: ${delta >= 0 ? "+" : ""}${pct(delta)} vs bench`,
+      title: delta >= 0 ? "Conversión por encima del benchmark" : "Conversión por debajo del benchmark",
+      description: `De ${stageNameEs(link.fromStage)} a ${stageNameEs(link.toStage)} avanza el ${pctEs(link.conversion, 0)}, frente al ${pctEs(bench, 0)} del benchmark (${signedPts(
+        (Math.round(link.conversion * 100) - Math.round(bench * 100)) / 100,
+        0
+      )}).`,
       severity: delta >= 0 ? "positive" : "warning",
       relatedLink: { fromStage: link.fromStage, toStage: link.toStage },
       coverage: { level: cov, studies: link.linkCoverageStudies, totalStudies },
@@ -150,8 +153,8 @@ export function generateJourneyInsights(
       const cov = coverageLevel(bestDiff.studies, totalStudies);
       candidates.push({
         id: `diff-${bestDiff.stage}-${bestDiff.brandA}-${bestDiff.brandB}`,
-        title: "Mayor diferenciacion entre marcas",
-        description: `${bestDiff.stage}: ${bestDiff.brandA} vs ${bestDiff.brandB} = ${pct(bestDiff.diff)}`,
+        title: "Mayor diferencia en una etapa",
+        description: `En ${stageNameEs(bestDiff.stage)}, ${bestDiff.brandA} y ${bestDiff.brandB} se separan ${pts(bestDiff.diff)}.`,
         severity: "info",
         relatedStage: bestDiff.stage,
         coverage: { level: cov, studies: bestDiff.studies, totalStudies },
@@ -171,8 +174,10 @@ export function generateJourneyInsights(
     );
     candidates.push({
       id: `csat-${focusBrand.key}`,
-      title: "CSAT highlight",
-      description: `${focusBrand.brandName}: ${pct(focusBrand.csat.value)}${typeof csatDelta === "number" ? ` (${csatDelta >= 0 ? "+" : ""}${pct(csatDelta)} vs bench)` : ""}`,
+      title: "CSAT",
+      description: `CSAT de ${pctEs(focusBrand.csat.value)}${
+        typeof csatDelta === "number" ? `, ${signedPts(csatDelta)} frente al benchmark` : ""
+      }.`,
       severity: typeof csatDelta === "number" && csatDelta < 0 ? "warning" : "positive",
       relatedStage: "Brand Satisfaction",
       coverage: {
@@ -193,8 +198,10 @@ export function generateJourneyInsights(
     );
     candidates.push({
       id: `nps-${focusBrand.key}`,
-      title: "NPS highlight",
-      description: `${focusBrand.brandName}: ${pct(focusBrand.nps.value)}${typeof npsDelta === "number" ? ` (${npsDelta >= 0 ? "+" : ""}${pct(npsDelta)} vs bench)` : ""}`,
+      title: "NPS",
+      description: `NPS de ${pctEs(focusBrand.nps.value)}${
+        typeof npsDelta === "number" ? `, ${signedPts(npsDelta)} frente al benchmark` : ""
+      }.`,
       severity: typeof npsDelta === "number" && npsDelta < 0 ? "warning" : "positive",
       relatedStage: "Brand Recommendation",
       coverage: {
@@ -224,8 +231,8 @@ export function generateJourneyInsights(
         const cov = coverageLevel(coverageStudies, totalStudies);
         candidates.push({
           id: `focus-compare-${stage}`,
-          title: "Focus vs compare",
-          description: `${stage}: ${focus.brandName} ${diff >= 0 ? "+" : ""}${pct(diff)} vs ${compare.brandName}`,
+          title: "Foco frente a comparación",
+          description: `En ${stageNameEs(stage)}, ${focus.brandName} está ${signedPts(diff)} frente a ${compare.brandName}.`,
           severity: diff >= 0 ? "positive" : "warning",
           relatedStage: stage,
           coverage: { level: cov, studies: coverageStudies, totalStudies },
@@ -239,7 +246,7 @@ export function generateJourneyInsights(
   for (const warning of model.metadata.warnings) {
     candidates.push({
       id: `warn-${warning}`,
-      title: "Coverage warning",
+      title: "Aviso de cobertura",
       description: warning,
       severity: "warning",
       coverage: { level: "low", studies: 0, totalStudies },

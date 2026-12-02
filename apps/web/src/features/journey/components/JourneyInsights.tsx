@@ -1,10 +1,17 @@
 ﻿"use client";
 
-import { useMemo, useState } from "react";
+// Hallazgos de Journey como paneles de lectura (rediseño naawa): Niebla, etiqueta en versalitas,
+// titular con la etapa o el paso, cifra con signo y la lectura en serif. «Ver detalle» abre el panel
+// lateral con todos los hallazgos filtrados por tipo.
+
+import { useEffect, useMemo, useState } from "react";
 import type { JourneyInsight } from "../insights/generateJourneyInsights";
+import { linkNameEs, pctEs, signedPts, stageNameEs } from "../data/stageNames";
 
 type JourneyInsightsProps = {
   insights: JourneyInsight[];
+  /** Entidad en foco, para el encabezado de la sección. */
+  focusLabel?: string | null;
 };
 
 type InsightKind = "risk" | "strength" | "opportunity" | "experience";
@@ -12,7 +19,13 @@ type InsightKind = "risk" | "strength" | "opportunity" | "experience";
 type ExperienceMetric = {
   value: number | null;
   benchmark: number | null;
-  coverage: JourneyInsight["coverage"] | null;
+};
+
+const KIND_LABEL: Record<InsightKind, string> = {
+  risk: "Riesgos",
+  strength: "Fortalezas",
+  opportunity: "Oportunidades",
+  experience: "Experiencia",
 };
 
 const levelWeight = (level: JourneyInsight["coverage"]["level"]) => {
@@ -33,14 +46,14 @@ const getStringStat = (insight: JourneyInsight | null | undefined, key: string) 
   return typeof value === "string" && value.trim() ? value : null;
 };
 
-const getInsightBrandLabel = (insight: JourneyInsight | null) => {
+const getInsightEntityLabel = (insight: JourneyInsight | null) => {
   if (!insight) return null;
   const brand = getStringStat(insight, "brand");
   const compareBrand = getStringStat(insight, "compareBrand");
   const brandA = getStringStat(insight, "brandA");
   const brandB = getStringStat(insight, "brandB");
-  if (brand && compareBrand) return `${brand} vs ${compareBrand}`;
-  if (brandA && brandB) return `${brandA} vs ${brandB}`;
+  if (brand && compareBrand) return `${brand} frente a ${compareBrand}`;
+  if (brandA && brandB) return `${brandA} y ${brandB}`;
   if (brand) return brand;
   return null;
 };
@@ -48,6 +61,8 @@ const getInsightBrandLabel = (insight: JourneyInsight | null) => {
 const resolveDelta = (insight: JourneyInsight) => {
   const delta = getNumericStat(insight, "delta");
   if (delta != null) return delta;
+  const diff = getNumericStat(insight, "diff");
+  if (diff != null && insight.id.startsWith("focus-compare")) return diff;
   const stageValue = getNumericStat(insight, "stageValue");
   const benchmarkValue = getNumericStat(insight, "benchmarkValue");
   if (stageValue != null && benchmarkValue != null) return stageValue - benchmarkValue;
@@ -65,21 +80,16 @@ const resolveDropMagnitude = (insight: JourneyInsight) => {
   return 0;
 };
 
+/**
+ * Clasificación por tipo de hallazgo (prefijo del id) y severidad, no por el texto del título:
+ * así traducir o reescribir títulos no cambia qué panel muestra cada hallazgo.
+ */
 const classify = (insight: JourneyInsight): InsightKind => {
   const id = insight.id.toLowerCase();
-  const title = insight.title.toLowerCase();
-  if (id.startsWith("csat-") || id.startsWith("nps-") || title.includes("csat") || title.includes("nps")) {
-    return "experience";
-  }
-  if (title.includes("fortaleza") || title.includes("destacada") || insight.severity === "positive") {
-    return "strength";
-  }
-  if (title.includes("oportunidad") || title.includes("conversion por debajo")) {
-    return "opportunity";
-  }
-  if (title.includes("caida") || title.includes("warning") || insight.severity === "warning") {
-    return "risk";
-  }
+  if (id.startsWith("csat-") || id.startsWith("nps-")) return "experience";
+  if (insight.severity === "positive") return "strength";
+  if (id.startsWith("drop-") || id.startsWith("warn-")) return "risk";
+  if (insight.severity === "warning") return "opportunity";
   return "opportunity";
 };
 
@@ -103,124 +113,141 @@ const scoreOpportunity = (insight: JourneyInsight) => {
   return Math.abs(delta ?? 0) * 2 * weight + insight.score * 0.4;
 };
 
-const formatPts = (value: number | null) => {
-  if (typeof value !== "number") return "n/a";
-  const points = value * 100;
-  return `${points >= 0 ? "+" : ""}${points.toFixed(1)} pts`;
-};
-const formatPct = (value: number | null) => {
-  if (typeof value !== "number") return "--";
-  return `${(value * 100).toFixed(1)}%`;
+/** Titular del panel: el paso o la etapa a la que se refiere el hallazgo. */
+const headlineOf = (insight: JourneyInsight) => {
+  if (insight.relatedLink) return linkNameEs(insight.relatedLink.fromStage, insight.relatedLink.toStage);
+  if (insight.relatedStage && !insight.id.startsWith("csat-") && !insight.id.startsWith("nps-")) {
+    return stageNameEs(insight.relatedStage);
+  }
+  return insight.title;
 };
 
-function InsightHeroCard({
-  title,
+/** Cifra principal: salida en pts para las salidas, diferencia con signo para lo demás. */
+const metricOf = (insight: JourneyInsight): { text: string; tone: string } | null => {
+  if (insight.id.startsWith("drop")) {
+    const drop = getNumericStat(insight, "drop");
+    if (drop == null) return null;
+    return { text: `${signedPts(-Math.abs(drop))} salen`, tone: "text-terracota" };
+  }
+  const delta = resolveDelta(insight);
+  if (delta == null) return null;
+  // Las conversiones se leen en enteros en toda la página: la diferencia sale de los % redondeados
+  // que se muestran, para que «63% frente a 52%» diga «+11 pts» y no «+12».
+  if (insight.id.startsWith("conv-")) {
+    const c = getNumericStat(insight, "conversion");
+    const b = getNumericStat(insight, "benchmarkConversion");
+    const rounded = c != null && b != null ? (Math.round(c * 100) - Math.round(b * 100)) / 100 : delta;
+    return { text: signedPts(rounded, 0), tone: rounded < 0 ? "text-terracota" : "text-marca" };
+  }
+  return { text: signedPts(delta), tone: delta < 0 ? "text-terracota" : "text-marca" };
+};
+
+const toneOfDelta = (value: number | null, bench: number | null) => {
+  if (typeof value !== "number" || typeof bench !== "number") return "text-gris";
+  const d = value - bench;
+  // Lo que se redondea a «±0.0 pts» va en gris.
+  if (d >= 0.0005) return "text-marca";
+  if (d <= -0.0005) return "text-terracota";
+  return "text-gris";
+};
+
+const LINK_CLASS = "text-sm font-medium text-marca underline decoration-liquen underline-offset-4 hover:text-tinta";
+
+function ReadingPanel({
+  label,
   insight,
   fallback,
   onSeeDetails,
 }: {
-  title: string;
+  label: string;
   insight: JourneyInsight | null;
   fallback: string;
   onSeeDetails: () => void;
 }) {
+  const metric = insight ? metricOf(insight) : null;
   return (
-    <article className="rounded-2xl border border-ink/10 bg-slate-50/60 p-4">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-ink">{title}</p>
-      </div>
-      {getInsightBrandLabel(insight) && (
-        <p className="mt-1 text-[11px] font-medium text-slate">Brand: {getInsightBrandLabel(insight)}</p>
+    <article className="flex min-h-[220px] flex-col gap-2 bg-niebla p-5">
+      <span className="etiqueta text-[11px] text-marca">{label}</span>
+      {insight ? (
+        <>
+          <h3 className="m-0 text-lg font-semibold leading-snug">{headlineOf(insight)}</h3>
+          {metric ? (
+            <span className={`text-[28px] font-semibold leading-none tracking-[-0.01em] tabular-nums ${metric.tone}`}>
+              {metric.text}
+            </span>
+          ) : null}
+          <p className="m-0 font-serif text-[15px] leading-relaxed text-prosa">{insight.description}</p>
+        </>
+      ) : (
+        <p className="m-0 font-serif text-[15px] leading-relaxed text-gris">{fallback}</p>
       )}
-      <p className="mt-2 text-sm text-slate">{insight?.description || fallback}</p>
-      <div className="mt-3 flex items-center justify-between gap-3">
-        <span />
-        <button
-          type="button"
-          className="rounded-full border border-ink/10 bg-white px-2.5 py-1 text-[11px] text-slate hover:bg-slate-50"
-          onClick={onSeeDetails}
-        >
-          See details
-        </button>
-      </div>
+      <div className="flex-1" />
+      <button type="button" className={`self-start ${LINK_CLASS}`} onClick={onSeeDetails}>
+        Ver detalle
+      </button>
     </article>
   );
 }
 
-function ExperienceSignalCard({
-  brandLabel,
+function ExperiencePanel({
   csat,
   nps,
   onSeeDetails,
 }: {
-  brandLabel?: string | null;
   csat: ExperienceMetric;
   nps: ExperienceMetric;
   onSeeDetails: () => void;
 }) {
-  const deltaTone = (value: number | null, bench: number | null) => {
-    if (typeof value !== "number" || typeof bench !== "number") return "text-slate-500";
-    const d = value - bench;
-    if (d > 0) return "text-emerald-700";
-    if (d < 0) return "text-rose-700";
-    return "text-slate-500";
-  };
-
-  const deltaText = (value: number | null, bench: number | null) => {
-    if (typeof value !== "number" || typeof bench !== "number") return "n/a vs bench";
-    return `${formatPts(value - bench)} vs bench`;
-  };
-
+  const metrics = [
+    ["CSAT", csat],
+    ["NPS", nps],
+  ] as const;
   return (
-    <article className="rounded-2xl border border-ink/10 bg-slate-50/60 p-4">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-ink">Experience Signal</p>
-        <span className="rounded-full border border-ink/10 bg-white px-2 py-0.5 text-[11px] text-slate">CSAT · NPS</span>
-      </div>
-      {brandLabel ? <p className="mt-1 text-[11px] font-medium text-slate">Brand: {brandLabel}</p> : null}
-
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-xl border border-ink/10 bg-white/60 p-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-slate">CSAT</p>
-            <p className="font-semibold text-ink">{formatPct(csat.value)}</p>
+    <article className="flex min-h-[220px] flex-col gap-2 bg-niebla p-5">
+      <span className="etiqueta text-[11px] text-marca">Experiencia</span>
+      <h3 className="m-0 text-lg font-semibold leading-snug">Satisfacción y recomendación</h3>
+      <div className="grid grid-cols-2 gap-3 pt-1">
+        {metrics.map(([label, metric]) => (
+          <div key={label} className="flex flex-col gap-1 border-t border-tinta/20 pt-2">
+            <span className="etiqueta text-[11px]">{label}</span>
+            <span className="text-[28px] font-semibold leading-none tabular-nums">{pctEs(metric.value)}</span>
+            <span className={`text-[13px] font-medium tabular-nums ${toneOfDelta(metric.value, metric.benchmark)}`}>
+              {typeof metric.value === "number" && typeof metric.benchmark === "number"
+                ? `${signedPts(metric.value - metric.benchmark)} vs bench`
+                : "sin referencia"}
+            </span>
           </div>
-          <p className={`mt-1 text-[11px] ${deltaTone(csat.value, csat.benchmark)}`}>{deltaText(csat.value, csat.benchmark)}</p>
-        </div>
-        <div className="rounded-xl border border-ink/10 bg-white/60 p-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-slate">NPS</p>
-            <p className="font-semibold text-ink">{formatPct(nps.value)}</p>
-          </div>
-          <p className={`mt-1 text-[11px] ${deltaTone(nps.value, nps.benchmark)}`}>{deltaText(nps.value, nps.benchmark)}</p>
-        </div>
+        ))}
       </div>
-
-      <div className="mt-3 flex items-center justify-between gap-3">
-        <span />
-        <button
-          type="button"
-          className="rounded-full border border-ink/10 bg-white px-2.5 py-1 text-[11px] text-slate hover:bg-slate-50"
-          onClick={onSeeDetails}
-        >
-          See details
-        </button>
-      </div>
+      <div className="flex-1" />
+      <button type="button" className={`self-start ${LINK_CLASS}`} onClick={onSeeDetails}>
+        Ver detalle
+      </button>
     </article>
   );
 }
 
-export default function JourneyInsights({ insights }: JourneyInsightsProps) {
+export default function JourneyInsights({ insights, focusLabel }: JourneyInsightsProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerFilter, setDrawerFilter] = useState<"all" | InsightKind>("all");
 
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen]);
+
   const sortedInsights = useMemo(
-    () => [...insights].sort((a, b) => {
-      const impactA = Math.max(Math.abs(resolveDelta(a) ?? 0), resolveDropMagnitude(a), a.score);
-      const impactB = Math.max(Math.abs(resolveDelta(b) ?? 0), resolveDropMagnitude(b), b.score);
-      if (impactB !== impactA) return impactB - impactA;
-      return levelWeight(b.coverage.level) - levelWeight(a.coverage.level);
-    }),
+    () =>
+      [...insights].sort((a, b) => {
+        const impactA = Math.max(Math.abs(resolveDelta(a) ?? 0), resolveDropMagnitude(a), a.score);
+        const impactB = Math.max(Math.abs(resolveDelta(b) ?? 0), resolveDropMagnitude(b), b.score);
+        if (impactB !== impactA) return impactB - impactA;
+        return levelWeight(b.coverage.level) - levelWeight(a.coverage.level);
+      }),
     [insights]
   );
 
@@ -231,14 +258,11 @@ export default function JourneyInsights({ insights }: JourneyInsightsProps) {
     const experienceCandidates = sortedInsights.filter((item) => classify(item) === "experience");
 
     const biggestRisk =
-      riskCandidates
-        .slice()
-        .sort((a, b) => scoreRisk(b) - scoreRisk(a))[0] ||
+      riskCandidates.slice().sort((a, b) => scoreRisk(b) - scoreRisk(a))[0] ||
       opportunityCandidates.slice().sort((a, b) => scoreRisk(b) - scoreRisk(a))[0] ||
       null;
 
-    const strongestStage =
-      strengthCandidates.slice().sort((a, b) => scoreStrength(b) - scoreStrength(a))[0] || null;
+    const strongestStage = strengthCandidates.slice().sort((a, b) => scoreStrength(b) - scoreStrength(a))[0] || null;
 
     const strategicOpportunity =
       opportunityCandidates
@@ -254,26 +278,14 @@ export default function JourneyInsights({ insights }: JourneyInsightsProps) {
     const csatInsight = experienceCandidates.find((item) => item.id.startsWith("csat-")) || null;
     const npsInsight = experienceCandidates.find((item) => item.id.startsWith("nps-")) || null;
 
-    const csat: ExperienceMetric = {
-      value: getNumericStat(csatInsight, "csat"),
-      benchmark: getNumericStat(csatInsight, "benchmark"),
-      coverage: csatInsight?.coverage || null,
-    };
-
-    const nps: ExperienceMetric = {
-      value: getNumericStat(npsInsight, "nps"),
-      benchmark: getNumericStat(npsInsight, "benchmark"),
-      coverage: npsInsight?.coverage || null,
-    };
-    const experienceBrandLabel = getInsightBrandLabel(csatInsight) || getInsightBrandLabel(npsInsight);
-
     return {
       biggestRisk,
       strongestStage,
       strategicOpportunity,
-      csat,
-      nps,
-      experienceBrandLabel,
+      csat: { value: getNumericStat(csatInsight, "csat"), benchmark: getNumericStat(csatInsight, "benchmark") },
+      nps: { value: getNumericStat(npsInsight, "nps"), benchmark: getNumericStat(npsInsight, "benchmark") },
+      entityLabel:
+        getInsightEntityLabel(biggestRisk) || getInsightEntityLabel(csatInsight) || getInsightEntityLabel(npsInsight),
     };
   }, [sortedInsights]);
 
@@ -282,114 +294,123 @@ export default function JourneyInsights({ insights }: JourneyInsightsProps) {
     return sortedInsights.filter((item) => classify(item) === drawerFilter);
   }, [drawerFilter, sortedInsights]);
 
+  const openDrawer = (filter: "all" | InsightKind) => {
+    setDrawerFilter(filter);
+    setDrawerOpen(true);
+  };
+
+  const subject = focusLabel || grouped.entityLabel;
+
   return (
-    <section className="main-surface p-6">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-xl font-semibold">Insights</h3>
-        <button
-          type="button"
-          className="rounded-full border border-ink/10 bg-white px-3 py-1.5 text-xs text-slate hover:bg-slate-50"
-          onClick={() => setDrawerOpen(true)}
-        >
-          View all insights ({insights.length})
+    <section className="flex flex-col gap-5 border border-filete bg-white p-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-2">
+          <span className="etiqueta text-[11px]">Lectura{subject ? ` · ${subject}` : ""}</span>
+          <h2 className="m-0 text-[28px] font-medium leading-tight tracking-[-0.01em]">Hallazgos</h2>
+        </div>
+        <button type="button" className={LINK_CLASS} onClick={() => openDrawer("all")}>
+          Ver los {insights.length} hallazgos
         </button>
       </div>
 
-      <div className="mt-4 grid gap-3 md:grid-cols-2">
-        <InsightHeroCard
-          title="Biggest Risk"
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <ReadingPanel
+          label="Riesgo principal"
           insight={grouped.biggestRisk}
-          fallback="Not enough data in selected filters."
-          onSeeDetails={() => {
-            setDrawerFilter("risk");
-            setDrawerOpen(true);
-          }}
+          fallback="No hay datos suficientes con los filtros actuales."
+          onSeeDetails={() => openDrawer("risk")}
         />
-        <InsightHeroCard
-          title="Strongest Stage"
+        <ReadingPanel
+          label="Etapa más fuerte"
           insight={grouped.strongestStage}
-          fallback="No clear strength signal yet."
-          onSeeDetails={() => {
-            setDrawerFilter("strength");
-            setDrawerOpen(true);
-          }}
+          fallback="Todavía no hay una fortaleza clara."
+          onSeeDetails={() => openDrawer("strength")}
         />
-        <InsightHeroCard
-          title="Strategic Opportunity"
+        <ReadingPanel
+          label="Oportunidad"
           insight={grouped.strategicOpportunity}
-          fallback="No strategic opportunity surfaced yet."
-          onSeeDetails={() => {
-            setDrawerFilter("opportunity");
-            setDrawerOpen(true);
-          }}
+          fallback="Todavía no aparece una oportunidad clara."
+          onSeeDetails={() => openDrawer("opportunity")}
         />
-        <ExperienceSignalCard
-          brandLabel={grouped.experienceBrandLabel}
-          csat={grouped.csat}
-          nps={grouped.nps}
-          onSeeDetails={() => {
-            setDrawerFilter("experience");
-            setDrawerOpen(true);
-          }}
-        />
+        <ExperiencePanel csat={grouped.csat} nps={grouped.nps} onSeeDetails={() => openDrawer("experience")} />
       </div>
 
       {drawerOpen && (
         <div className="fixed inset-0 z-[90]">
           <button
             type="button"
-            className="absolute inset-0 bg-black/35"
-            aria-label="Close insights panel"
+            className="absolute inset-0 bg-tinta/30"
+            aria-label="Cerrar el panel de hallazgos"
             onClick={() => setDrawerOpen(false)}
           />
-          <aside className="absolute right-0 top-0 h-full w-full max-w-[560px] overflow-auto border-l border-ink/10 bg-white p-5 shadow-2xl">
-            <div className="flex items-center justify-between gap-3">
-              <h4 className="text-lg font-semibold text-ink">All insights</h4>
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Todos los hallazgos"
+            className="absolute right-0 top-0 flex h-full w-full max-w-[560px] flex-col border-l border-filete bg-white"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-filete px-6 pb-4 pt-6">
+              <div className="flex flex-col gap-1.5">
+                <span className="etiqueta text-[11px]">Lectura{subject ? ` · ${subject}` : ""}</span>
+                <h3 className="m-0 text-2xl font-medium">Todos los hallazgos</h3>
+              </div>
               <button
                 type="button"
-                className="rounded-full border border-ink/10 bg-white px-3 py-1 text-xs text-slate hover:bg-slate-50"
+                autoFocus
+                className="h-10 border border-borde bg-white px-4 text-sm font-medium text-marca hover:border-marca"
                 onClick={() => setDrawerOpen(false)}
               >
-                Close
+                Cerrar
               </button>
             </div>
 
-            <div className="mt-4 flex flex-wrap gap-2 text-xs">
-              {([
-                ["all", "All"],
-                ["risk", "Risks"],
-                ["strength", "Strengths"],
-                ["opportunity", "Opportunities"],
-                ["experience", "Experience"],
-              ] as const).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={`rounded-full border px-3 py-1 ${
-                    drawerFilter === value
-                      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700"
-                      : "border-ink/10 bg-white text-slate"
-                  }`}
-                  onClick={() => setDrawerFilter(value)}
-                >
-                  {label}
-                </button>
-              ))}
+            <div className="px-6 pt-4">
+              <div role="group" aria-label="Tipo de hallazgo" className="flex w-fit flex-wrap divide-x divide-filete border border-borde">
+                {(
+                  [
+                    ["all", "Todos"],
+                    ["risk", KIND_LABEL.risk],
+                    ["strength", KIND_LABEL.strength],
+                    ["opportunity", KIND_LABEL.opportunity],
+                    ["experience", KIND_LABEL.experience],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={drawerFilter === value}
+                    className={`min-h-[36px] px-3 text-xs font-medium transition-colors ${
+                      drawerFilter === value ? "bg-marca text-white" : "bg-white text-tinta hover:bg-niebla"
+                    }`}
+                    onClick={() => setDrawerFilter(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="mt-4 space-y-3">
-              {drawerInsights.map((insight) => (
-                <article key={insight.id} className="rounded-2xl border border-ink/10 bg-slate-50/60 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm font-semibold text-ink">{insight.title}</p>
-                  </div>
-                  {getInsightBrandLabel(insight) && (
-                    <p className="mt-1 text-[11px] font-medium text-slate">Brand: {getInsightBrandLabel(insight)}</p>
-                  )}
-                  <p className="mt-2 text-sm text-slate">{insight.description}</p>
-                </article>
-              ))}
-              {!drawerInsights.length && <p className="text-sm text-slate">No insights for this filter.</p>}
+            <div className="flex-1 overflow-auto px-6 pb-6 pt-2">
+              {drawerInsights.map((insight) => {
+                const metric = metricOf(insight);
+                const entity = getInsightEntityLabel(insight);
+                return (
+                  <article key={insight.id} className="flex flex-col gap-1.5 border-b border-filete py-4">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="etiqueta text-[11px] text-marca">{insight.title}</span>
+                      {metric ? (
+                        <span className={`shrink-0 text-sm font-semibold tabular-nums ${metric.tone}`}>{metric.text}</span>
+                      ) : null}
+                    </div>
+                    <p className="m-0 text-base font-semibold">{headlineOf(insight)}</p>
+                    <p className="m-0 font-serif text-[15px] leading-relaxed text-prosa">{insight.description}</p>
+                    {entity ? <p className="m-0 text-xs text-gris">{entity}</p> : null}
+                  </article>
+                );
+              })}
+              {!drawerInsights.length && (
+                <p className="py-4 font-serif text-sm text-gris">No hay hallazgos de este tipo.</p>
+              )}
             </div>
           </aside>
         </div>
@@ -397,4 +418,3 @@ export default function JourneyInsights({ insights }: JourneyInsightsProps) {
     </section>
   );
 }
-

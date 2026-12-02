@@ -1,3 +1,4 @@
+import { stageNameEs } from "./stageNames";
 import {
   DEFAULT_BUILD_JOURNEY_OPTIONS,
   JOURNEY_STAGES,
@@ -742,12 +743,12 @@ export function buildJourneyModel(
     const coverageEntry = coverage.byStage.find((item) => item.stage === stage);
     if (!coverageEntry) continue;
     if (coverageEntry.studies === 0) {
-      warnings.push(`${stage} missing in 100% of studies for the current selection.`);
+      warnings.push(`${stageNameEs(stage)} no tiene datos en ningún estudio de la selección actual.`);
     }
   }
   if (indexExclusions.length) {
     warnings.push(
-      `${indexExclusions.length} conversion segments were excluded from Journey Index due to data-quality anomalies.`
+      `${indexExclusions.length} tramos de conversión quedaron fuera del Journey Index por anomalías de calidad de datos.`
     );
   }
 

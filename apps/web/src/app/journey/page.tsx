@@ -8,14 +8,20 @@ import { postJourneyTableMultiDetailed } from "../../lib/api";
 import { useScope } from "../../components/layout/ScopeProvider";
 import { buildJourneyModel } from "../../features/journey/data/journeyDerived";
 import { runJourneyDataSanityChecks } from "../../features/journey/data/journeyDataSanity";
-import HeroSankey from "../../features/journey/components/HeroSankey";
+import JourneyFlow, {
+  FLOW_STAGES,
+  FocusKpis,
+  toUnit,
+  type FlowEntity,
+} from "../../features/journey/components/JourneyFlow";
 import JourneyInsights from "../../features/journey/components/JourneyInsights";
 import JourneyHeatmapTable from "../../features/journey/components/JourneyHeatmapTable";
 import { generateJourneyInsights } from "../../features/journey/insights/generateJourneyInsights";
 import type { JourneyInsight } from "../../features/journey/insights/generateJourneyInsights";
 import { buildJourneyHeatmap } from "../../features/journey/heatmap/buildJourneyHeatmap";
-import FocusBar from "../../features/journey/components/FocusBar";
+import FocusPicker from "../../features/journey/components/FocusPicker";
 import type { JourneyModel } from "../../features/journey/data/journeySchema";
+import { pctEs, pts, signedPts, stageNameEs } from "../../features/journey/data/stageNames";
 
 type TableRow = {
   [key: string]: unknown;
@@ -53,8 +59,6 @@ type JourneyTableMultiPayload = {
   };
 };
 
-const pct = (value: number | null | undefined) =>
-  typeof value === "number" ? `${value >= 0 ? "+" : ""}${(value * 100).toFixed(1)} pts` : "n/a";
 
 const BRANDS_MODE_STORAGE_KEY = "bbs_brands_mode";
 
@@ -80,23 +84,49 @@ const hierarchyFieldByLevel: Record<JourneyHierarchyLevel, keyof Pick<TableRow, 
     category: "category",
   };
 
-const hierarchyTitleByLevel: Record<JourneyHierarchyLevel, string> = {
-  sector: "Top Funnels por Sector",
-  subsector: "Funnels por Subsector",
-  category: "Funnels por Categoria",
+const hierarchyPluralByLevel: Record<JourneyHierarchyLevel, string> = {
+  sector: "sectores",
+  subsector: "subsectores",
+  category: "categorías",
 };
 
-const hierarchySubtitleByLevel: Record<JourneyHierarchyLevel, string> = {
-  sector: "Top 5 sectores por Journey Index en la seleccion actual.",
-  subsector: "Detalle por subsector para el sector seleccionado.",
-  category: "Detalle por categoria para el subsector/categoria seleccionada.",
+const hierarchySingularByLevel: Record<JourneyHierarchyLevel, string> = {
+  sector: "sector",
+  subsector: "subsector",
+  category: "categoría",
 };
 
-const hierarchyLegendByLevel: Record<JourneyHierarchyLevel, string> = {
-  sector: "Sector",
-  subsector: "Subsector",
-  category: "Categoria",
-};
+const SELECTION_BENCH_KEY = "__benchmark_selection__";
+const GLOBAL_BENCH_KEY = "__benchmark_global__";
+
+const toFlowEntity = (
+  key: string,
+  name: string,
+  aggregate: {
+    stageAggregates: JourneyModel["benchmarkStageAggregates"]["stageAggregates"];
+    csat: { value: number | null };
+    nps: { value: number | null };
+  },
+  index: number | null | undefined
+): FlowEntity => ({
+  key,
+  name,
+  values: FLOW_STAGES.map((stage) => {
+    const value = aggregate.stageAggregates.find((item) => item.stage === stage)?.value;
+    return typeof value === "number" && Number.isFinite(value) ? value : null;
+  }),
+  csat: toUnit(aggregate.csat.value),
+  nps: toUnit(aggregate.nps.value),
+  index: typeof index === "number" && Number.isFinite(index) ? index : null,
+});
+
+function UpdatingOverlay({ label }: { label: string }) {
+  return (
+    <div className="pointer-events-none absolute inset-0 z-20 flex items-start justify-end bg-white/50 p-4">
+      <span className="border border-borde bg-papel px-3 py-1.5 text-xs font-medium text-marca">{label}</span>
+    </div>
+  );
+}
 
 const resolveHierarchyFocusLabel = (
   level: JourneyHierarchyLevel,
@@ -223,12 +253,12 @@ const buildBenchmarkOnlyInsights = (
   return [
     {
       id: "drop-benchmark-selection-vs-global",
-      title: "Mayor caida del funnel",
+      title: "Salida entre etapas",
       description: biggestDrop
-        ? `${biggestDrop.fromStage} -> ${biggestDrop.toStage}: -${pct(biggestDrop.dropAbs)} (vs Global -${pct(
-            biggestDropBench ?? null
-          )})`
-        : "No hay suficiente informacion para calcular caidas.",
+        ? `De ${stageNameEs(biggestDrop.fromStage)} a ${stageNameEs(biggestDrop.toStage)} salen ${pts(biggestDrop.dropAbs)} de la base${
+            typeof biggestDropBench === "number" ? `; en el benchmark global salen ${pts(biggestDropBench)}` : ""
+          }.`
+        : "No hay información suficiente para calcular salidas entre etapas.",
       severity: "warning",
       relatedLink: biggestDrop ? { fromStage: biggestDrop.fromStage, toStage: biggestDrop.toStage } : undefined,
       coverage: {
@@ -251,10 +281,10 @@ const buildBenchmarkOnlyInsights = (
     },
     {
       id: "stage-strength-benchmark-selection-vs-global",
-      title: "Fortaleza vs benchmark",
+      title: "Fortaleza frente al benchmark",
       description: strongestStage
-        ? `${strongestStage.stage}: ${pct(strongestStage.delta)} vs Global Benchmark`
-        : "No hay suficiente informacion para identificar fortaleza.",
+        ? `${stageNameEs(strongestStage.stage)} está ${signedPts(strongestStage.delta)} frente al benchmark global.`
+        : "No hay información suficiente para identificar una fortaleza.",
       severity: "positive",
       relatedStage: strongestStage?.stage as JourneyInsight["relatedStage"],
       coverage: {
@@ -276,10 +306,10 @@ const buildBenchmarkOnlyInsights = (
     },
     {
       id: "stage-opportunity-benchmark-selection-vs-global",
-      title: "Oportunidad vs benchmark",
+      title: "Oportunidad frente al benchmark",
       description: weakestStage
-        ? `${weakestStage.stage}: ${pct(weakestStage.delta)} vs Global Benchmark`
-        : "No hay suficiente informacion para identificar oportunidad.",
+        ? `${stageNameEs(weakestStage.stage)} está ${signedPts(weakestStage.delta)} frente al benchmark global.`
+        : "No hay información suficiente para identificar una oportunidad.",
       severity: "warning",
       relatedStage: weakestStage?.stage as JourneyInsight["relatedStage"],
       coverage: {
@@ -301,11 +331,11 @@ const buildBenchmarkOnlyInsights = (
     },
     {
       id: "csat-benchmark-selection-vs-global",
-      title: "CSAT highlight",
+      title: "CSAT",
       description:
         typeof csatSelection === "number" && typeof csatGlobal === "number"
-          ? `Selection Benchmark: ${(csatSelection * 100).toFixed(1)}% (${pct(csatSelection - csatGlobal)} vs Global)`
-          : "CSAT no disponible para comparacion.",
+          ? `CSAT de ${pctEs(csatSelection)}, ${signedPts(csatSelection - csatGlobal)} frente al benchmark global.`
+          : "CSAT no disponible para comparar.",
       severity:
         typeof csatSelection === "number" && typeof csatGlobal === "number" && csatSelection - csatGlobal < 0
           ? "warning"
@@ -324,11 +354,11 @@ const buildBenchmarkOnlyInsights = (
     },
     {
       id: "nps-benchmark-selection-vs-global",
-      title: "NPS highlight",
+      title: "NPS",
       description:
         typeof npsSelection === "number" && typeof npsGlobal === "number"
-          ? `Selection Benchmark: ${(npsSelection * 100).toFixed(1)}% (${pct(npsSelection - npsGlobal)} vs Global)`
-          : "NPS no disponible para comparacion.",
+          ? `NPS de ${pctEs(npsSelection)}, ${signedPts(npsSelection - npsGlobal)} frente al benchmark global.`
+          : "NPS no disponible para comparar.",
       severity:
         typeof npsSelection === "number" && typeof npsGlobal === "number" && npsSelection - npsGlobal < 0
           ? "warning"
@@ -352,13 +382,11 @@ export default function JourneyPage() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { scope, setScope } = useScope();
+  const { scope, setScope, dateOptions } = useScope();
 
   const advancedOpen = searchParams.get("scope_advanced") === "1";
   const [advancedSlot, setAdvancedSlot] = useState<HTMLElement | null>(null);
   const [includeAdAwareness, setIncludeAdAwareness] = useState(false);
-  const [focusBrand, setFocusBrand] = useState<string | null>(null);
-  const [compareBrand, setCompareBrand] = useState<string | null>(null);
   const [insightsState, setInsightsState] = useState<ReturnType<typeof generateJourneyInsights>>([]);
   const [isInsightsPending, startInsightsTransition] = useTransition();
   const [selectionRows, setSelectionRows] = useState<TableRow[]>([]);
@@ -642,7 +670,7 @@ export default function JourneyPage() {
     [hierarchyRows, includeAdAwareness, modelFilters]
   );
 
-  const benchmarkLabel = benchmarkMode === "global" ? "Global Benchmark" : "Selection Benchmark";
+  const benchmarkLabel = benchmarkMode === "global" ? "Benchmark global" : "Benchmark de la selección";
   const journeyModel = benchmarkMode === "global" ? globalBenchmarkJourneyModel : selectionJourneyModel;
   const nonBrandJourneyModel = hierarchyJourneyModel;
   const nonBrandEntityNamesByJourneyIndex = useMemo(() => {
@@ -657,12 +685,6 @@ export default function JourneyPage() {
       })
       .map((item) => item.brandName);
   }, [nonBrandJourneyModel]);
-  const nonBrandFunnelEntityNames = useMemo(() => {
-    if (hierarchyLevel === "sector") {
-      return nonBrandEntityNamesByJourneyIndex.slice(0, 5);
-    }
-    return nonBrandEntityNamesByJourneyIndex;
-  }, [hierarchyLevel, nonBrandEntityNamesByJourneyIndex]);
   const nonBrandInsightEntityNames = useMemo(
     () => (hierarchyLevel === "sector" ? nonBrandEntityNamesByJourneyIndex.slice(0, 5) : nonBrandEntityNamesByJourneyIndex),
     [hierarchyLevel, nonBrandEntityNamesByJourneyIndex]
@@ -671,38 +693,123 @@ export default function JourneyPage() {
     () => resolveHierarchyFocusLabel(hierarchyLevel, scope),
     [hierarchyLevel, scope]
   );
-  const benchmarkFunnelModel = useMemo<JourneyModel>(() => {
-    const selectionBenchmarkBrandKey = "selection-benchmark";
-    const selectionBenchmarkBrand = {
-      key: selectionBenchmarkBrandKey,
-      brandId: null,
-      brandName: "Selection Benchmark",
-      dims: {},
-      stageAggregates: selectionJourneyModel.benchmarkStageAggregates.stageAggregates,
-      links: selectionJourneyModel.benchmarkStageAggregates.links,
-      totalConversion:
-        selectionJourneyModel.benchmarkStageAggregates.links[
-          selectionJourneyModel.benchmarkStageAggregates.links.length - 1
-        ]?.conversion ?? null,
-      csat: selectionJourneyModel.benchmarkStageAggregates.csat,
-      nps: selectionJourneyModel.benchmarkStageAggregates.nps,
-    };
 
-    return {
-      ...selectionJourneyModel,
-      brandStageAggregates: [selectionBenchmarkBrand],
-      benchmarkStageAggregates: globalBenchmarkJourneyModel.benchmarkStageAggregates,
-      journeyIndexByBrand: {
-        [selectionBenchmarkBrandKey]: selectionJourneyModel.benchmarkJourneyIndex,
-      },
-      benchmarkJourneyIndex: globalBenchmarkJourneyModel.benchmarkJourneyIndex,
-      funnelHealthByBrand: {
-        [selectionBenchmarkBrandKey]: selectionJourneyModel.benchmarkFunnelHealth,
-      },
-      benchmarkFunnelHealth: globalBenchmarkJourneyModel.benchmarkFunnelHealth,
-      stageGaps: [],
-    };
-  }, [globalBenchmarkJourneyModel, selectionJourneyModel]);
+  // Gráfica 1 (rediseño naawa): foco + referencia + top 5 por Journey Index.
+  const selectionBenchEntity = useMemo(
+    () =>
+      toFlowEntity(
+        SELECTION_BENCH_KEY,
+        "Benchmark de la selección",
+        selectionJourneyModel.benchmarkStageAggregates,
+        selectionJourneyModel.benchmarkJourneyIndex.value
+      ),
+    [selectionJourneyModel]
+  );
+  const globalBenchEntity = useMemo(
+    () =>
+      toFlowEntity(
+        GLOBAL_BENCH_KEY,
+        "Benchmark global",
+        globalBenchmarkJourneyModel.benchmarkStageAggregates,
+        globalBenchmarkJourneyModel.benchmarkJourneyIndex.value
+      ),
+    [globalBenchmarkJourneyModel]
+  );
+  const flowBenchEntity = benchmarkMode === "global" ? globalBenchEntity : selectionBenchEntity;
+
+  const flowCandidates = useMemo<FlowEntity[]>(() => {
+    const model = brandsEnabled ? journeyModel : nonBrandJourneyModel;
+    const allowed = brandsEnabled && selectedBrands.length ? new Set(selectedBrands) : null;
+    return model.brandStageAggregates
+      .filter((brand) => !allowed || allowed.has(brand.brandName))
+      .map((brand) => toFlowEntity(brand.key, brand.brandName, brand, model.journeyIndexByBrand[brand.key]?.value))
+      .sort(
+        (a, b) =>
+          (b.index ?? Number.NEGATIVE_INFINITY) - (a.index ?? Number.NEGATIVE_INFINITY) ||
+          a.name.localeCompare(b.name)
+      );
+  }, [brandsEnabled, journeyModel, nonBrandJourneyModel, selectedBrands]);
+  const flowTop = useMemo(() => flowCandidates.slice(0, 5), [flowCandidates]);
+
+  // Modo foco: elige qué entidad se lee (y contra qué se compara) SIN cambiar la selección del alcance.
+  // Funciona igual en sector, subsector, categoría y marca.
+  const [flowFocusKey, setFlowFocusKey] = useState<string | null>(null);
+  const [flowCompareKey, setFlowCompareKey] = useState<string | null>(null);
+  // Al cambiar de nivel (o entre nivel y marcas) se vuelve al foco y la comparación por defecto.
+  useEffect(() => {
+    setFlowFocusKey(null);
+    setFlowCompareKey(null);
+  }, [brandsEnabled, hierarchyLevel, scope.sector, scope.subsector, scope.category]);
+  const flowOptions = useMemo(
+    () => [selectionBenchEntity, globalBenchEntity, ...flowCandidates],
+    [flowCandidates, globalBenchEntity, selectionBenchEntity]
+  );
+  const flowFocus = useMemo<FlowEntity>(() => {
+    const picked = flowFocusKey ? flowOptions.find((entity) => entity.key === flowFocusKey) : null;
+    return picked ?? selectionBenchEntity;
+  }, [flowFocusKey, flowOptions, selectionBenchEntity]);
+  // Por defecto (decisión del usuario): Foco = benchmark de la selección y Comparar con = benchmark
+  // global. Si el foco es el propio global, se compara contra el de la selección.
+  const defaultReference = flowFocus.key === GLOBAL_BENCH_KEY ? selectionBenchEntity : globalBenchEntity;
+  const focusIsBenchmark = flowFocus.key === SELECTION_BENCH_KEY || flowFocus.key === GLOBAL_BENCH_KEY;
+  const pickedReference =
+    flowCompareKey && flowCompareKey !== flowFocus.key
+      ? flowOptions.find((entity) => entity.key === flowCompareKey) ?? null
+      : null;
+  const flowReference = pickedReference ?? defaultReference;
+  const flowReferenceShort =
+    flowReference?.key === GLOBAL_BENCH_KEY ? "global" : flowReference?.key === SELECTION_BENCH_KEY ? "bench" : flowReference?.name ?? "";
+  const flowReferenceLong =
+    flowReference?.key === GLOBAL_BENCH_KEY
+      ? "benchmark global"
+      : flowReference?.key === SELECTION_BENCH_KEY
+        ? "benchmark"
+        : flowReference?.name ?? "";
+  const flowLevelPlural = brandsEnabled ? "marcas" : hierarchyPluralByLevel[hierarchyLevel];
+  const focusEntityName = flowCandidates.some((entity) => entity.key === flowFocus.key) ? flowFocus.name : null;
+  const compareEntityName =
+    flowReference && flowCandidates.some((entity) => entity.key === flowReference.key) ? flowReference.name : null;
+
+  const pickerOptions = useMemo(() => {
+    const nameCount = new Map<string, number>();
+    for (const entity of flowCandidates) nameCount.set(entity.name, (nameCount.get(entity.name) ?? 0) + 1);
+    return [
+      { key: SELECTION_BENCH_KEY, name: selectionBenchEntity.name, group: "Benchmarks" },
+      { key: GLOBAL_BENCH_KEY, name: globalBenchEntity.name, group: "Benchmarks" },
+      ...flowCandidates.map((entity, i) => ({
+        key: entity.key,
+        name: entity.name,
+        rank: i + 1,
+        detail: entity.index == null ? "—" : String(Math.round(entity.index)),
+        group: brandsEnabled ? "Marcas por Journey Index" : `${hierarchyPluralByLevel[hierarchyLevel][0].toUpperCase()}${hierarchyPluralByLevel[hierarchyLevel].slice(1)} por Journey Index`,
+        duplicate: (nameCount.get(entity.name) ?? 0) > 1,
+      })),
+    ];
+  }, [brandsEnabled, flowCandidates, globalBenchEntity.name, hierarchyLevel, selectionBenchEntity.name]);
+
+  const scopeYears = useMemo(() => {
+    if (scope.years.length) return scope.years;
+    const set = new Set<string>();
+    for (const value of dateOptions.quarters) {
+      const match = String(value).match(/(19|20)\d{2}/);
+      if (match) set.add(match[0]);
+    }
+    return Array.from(set).sort();
+  }, [dateOptions.quarters, scope.years]);
+  const yearsText = scopeYears.length
+    ? scopeYears.length === 1
+      ? scopeYears[0]
+      : `${scopeYears[0]}–${scopeYears[scopeYears.length - 1]}`
+    : "";
+  const scopeDescription = [
+    scope.category || scope.subsector || scope.sector || "Todos los sectores",
+    scope.gender.length ? scope.gender.join(", ") : "ambos géneros",
+    scope.nse.length ? `NSE ${scope.nse.join(", ")}` : "todos los NSE",
+    yearsText,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const sourceText = `Fuente: BBS, base consolidada de estudios${yearsText ? ` ${yearsText}` : ""}. Paso crítico: la conversión con mayor desventaja frente al benchmark.`;
 
   const journeyHeatmap = useMemo(() => {
     const t0 = performance.now();
@@ -759,11 +866,17 @@ export default function JourneyPage() {
       if (brandsEnabled && detailLoading) {
         return;
       }
+      // Foco en un benchmark (el predeterminado): los hallazgos leen la selección frente al global.
+      if (focusIsBenchmark) {
+        setInsightsState(buildBenchmarkOnlyInsights(selectionJourneyModel, globalBenchmarkJourneyModel));
+        return;
+      }
       if (!brandsEnabled) {
         const selectedForInsights =
-          hierarchyFocusLabel && nonBrandJourneyModel.brandStageAggregates.some((item) => item.brandName === hierarchyFocusLabel)
+          focusEntityName ??
+          (hierarchyFocusLabel && nonBrandJourneyModel.brandStageAggregates.some((item) => item.brandName === hierarchyFocusLabel)
             ? hierarchyFocusLabel
-            : nonBrandInsightEntityNames[0] ?? null;
+            : nonBrandInsightEntityNames[0] ?? null);
         const insightEntities = selectedForInsights
           ? [selectedForInsights, ...nonBrandInsightEntityNames.filter((name) => name !== selectedForInsights)]
           : nonBrandInsightEntityNames;
@@ -774,6 +887,7 @@ export default function JourneyPage() {
           {
             maxItems: 50,
             focusBrandName: selectedForInsights,
+            compareBrandName: compareEntityName,
           }
         );
         if (hierarchyInsights.length) {
@@ -785,21 +899,22 @@ export default function JourneyPage() {
       }
 
       const selectedForInsights =
-        focusBrand ?? selectedBrands[0] ?? journeyModel.brandStageAggregates[0]?.brandName ?? null;
+        focusEntityName ?? selectedBrands[0] ?? journeyModel.brandStageAggregates[0]?.brandName ?? null;
       const insightBrands = selectedForInsights ? [selectedForInsights] : selectedBrands;
       setInsightsState(
         generateJourneyInsights(journeyModel, insightBrands, "category", {
           maxItems: 50,
           focusBrandName: selectedForInsights,
-          compareBrandName: compareBrand,
+          compareBrandName: compareEntityName,
         })
       );
     });
   }, [
     brandsEnabled,
-    compareBrand,
+    compareEntityName,
     detailLoading,
-    focusBrand,
+    focusEntityName,
+    focusIsBenchmark,
     hierarchyFocusLabel,
     hierarchyLevel,
     globalBenchmarkJourneyModel,
@@ -810,23 +925,6 @@ export default function JourneyPage() {
     selectionJourneyModel,
     startInsightsTransition,
   ]);
-
-  useEffect(() => {
-    if (!focusBrand) return;
-    if (scope.brands.includes(focusBrand)) return;
-    setScope({ brands: [...scope.brands, focusBrand] });
-  }, [focusBrand, scope.brands, setScope]);
-
-  useEffect(() => {
-    if (!focusBrand) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setFocusBrand(null);
-      setCompareBrand(null);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [focusBrand]);
 
   useEffect(() => {
     if (process.env.NODE_ENV === "production") return;
@@ -1073,105 +1171,67 @@ export default function JourneyPage() {
     };
   }, [brandsEnabled, fetchInputs]);
 
+  const segmentClass = (active: boolean) =>
+    `min-h-[36px] px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+      active ? "bg-marca text-white" : "bg-white text-tinta hover:bg-niebla"
+    }`;
+
   const advancedControlsContent =
     advancedOpen && advancedSlot ? (
-      <div className="max-h-[68vh] overflow-auto rounded-2xl border border-ink/10 bg-white/90 p-3">
-        <div className="grid gap-3 xl:grid-cols-5">
-          <details open className="rounded-xl border border-ink/10 bg-white p-3 xl:col-span-4">
-            <summary className="cursor-pointer text-xs font-semibold uppercase tracking-[0.08em] text-slate">
-              Funnel Structure
-            </summary>
-            <div className="mt-3">
-              <div className="grid gap-3 lg:grid-cols-3">
-                <div className="rounded-xl border border-ink/10 bg-white p-2.5">
-                  <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate">
-                    Funnel Stages
-                  </div>
+      <div className="max-h-[68vh] overflow-auto">
+        <div>
+          <div className="grid gap-3 border border-filete bg-white p-3 sm:grid-cols-3">
+            <div className="flex flex-col gap-2">
+              <span className="etiqueta">Etapas del embudo</span>
+              <div role="group" aria-label="Ad Awareness" className="flex w-fit divide-x divide-filete border border-borde">
+                {([false, true] as const).map((value) => (
                   <button
+                    key={value ? "on" : "off"}
                     type="button"
-                    className={`rounded-full border px-3 py-2 text-xs ${
-                      includeAdAwareness
-                        ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700"
-                        : "border-ink/10 bg-white text-slate"
-                    }`}
-                    onClick={() => setIncludeAdAwarenessAndQuery(!includeAdAwareness)}
+                    aria-pressed={includeAdAwareness === value}
+                    className={segmentClass(includeAdAwareness === value)}
+                    onClick={() => setIncludeAdAwarenessAndQuery(value)}
                   >
-                    Include Ad Awareness: {includeAdAwareness ? "On" : "Off"}
+                    {value ? "Con Ad Awareness" : "Sin Ad Awareness"}
                   </button>
-                </div>
-                <div className="rounded-xl border border-ink/10 bg-white p-2.5">
-                  <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate">Benchmark</div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {(["selection", "global"] as const).map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => setBenchmarkMode(mode)}
-                        className={`rounded-full border px-3 py-1 text-xs ${
-                          benchmarkMode === mode
-                            ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700"
-                            : "border-ink/10 text-slate"
-                        }`}
-                      >
-                        {mode === "selection" ? "Selection Benchmark" : "Global Benchmark"}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-ink/10 bg-white p-2.5">
-                  <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate">Brands</div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {([false, true] as const).map((mode) => (
-                      <button
-                        key={mode ? "enabled" : "disabled"}
-                        type="button"
-                        onClick={() => setJourneyBrandsEnabledAndQuery(mode)}
-                        disabled={mode && !canToggleBrands}
-                        className={`rounded-full border px-3 py-1 text-xs ${
-                          brandsEnabled === mode
-                            ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700"
-                            : "border-ink/10 text-slate"
-                        } disabled:cursor-not-allowed disabled:opacity-60`}
-                      >
-                        {mode ? "Enable" : "Disable"}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                ))}
               </div>
-              {!canToggleBrands && (
-                <div className="mt-2 text-[11px] text-slate">Sin permiso para habilitar Brands.</div>
-              )}
             </div>
-          </details>
-
-          <details className="rounded-xl border border-ink/10 bg-white p-3 xl:col-span-1">
-            <summary className="cursor-pointer text-xs font-semibold uppercase tracking-[0.08em] text-slate">
-              Focus Mode
-            </summary>
-            <div className="mt-3">
-              {brandsEnabled ? (
-                <FocusBar
-                  availableBrands={availableBrands}
-                  focusBrand={focusBrand}
-                  compareBrand={compareBrand}
-                  onFocusBrandChange={(brand) => {
-                    setFocusBrand(brand);
-                    if (brand && compareBrand === brand) setCompareBrand(null);
-                  }}
-                  onCompareBrandChange={setCompareBrand}
-                  onClearFocus={() => {
-                    setFocusBrand(null);
-                    setCompareBrand(null);
-                  }}
-                />
-              ) : (
-                <p className="text-sm text-slate">
-                  Focus Mode se habilita cuando Brands esta en modo <strong>Enable</strong>.
-                </p>
-              )}
+            <div className="flex flex-col gap-2">
+              <span className="etiqueta">Benchmark</span>
+              <div role="group" aria-label="Benchmark" className="flex w-fit divide-x divide-filete border border-borde">
+                {(["selection", "global"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={benchmarkMode === mode}
+                    onClick={() => setBenchmarkMode(mode)}
+                    className={segmentClass(benchmarkMode === mode)}
+                  >
+                    {mode === "selection" ? "De la selección" : "Global"}
+                  </button>
+                ))}
+              </div>
             </div>
-          </details>
+            <div className="flex flex-col gap-2">
+              <span className="etiqueta">Marcas</span>
+              <div role="group" aria-label="Marcas" className="flex w-fit divide-x divide-filete border border-borde">
+                {([false, true] as const).map((mode) => (
+                  <button
+                    key={mode ? "enabled" : "disabled"}
+                    type="button"
+                    aria-pressed={brandsEnabled === mode}
+                    onClick={() => setJourneyBrandsEnabledAndQuery(mode)}
+                    disabled={mode && !canToggleBrands}
+                    className={segmentClass(brandsEnabled === mode)}
+                  >
+                    {mode ? "Por marca" : "Por nivel"}
+                  </button>
+                ))}
+              </div>
+              {!canToggleBrands && <p className="font-serif text-xs text-gris">Sin permiso para ver marcas.</p>}
+            </div>
+          </div>
         </div>
       </div>
     ) : null;
@@ -1180,6 +1240,7 @@ export default function JourneyPage() {
   const isSelectionUpdating = selectionLoading;
   const isBrandUpdating = brandsEnabled && detailLoading;
   const isBenchmarkUpdating = isCoreUpdating || isSelectionUpdating;
+  const isFlowUpdating = brandsEnabled ? isBrandUpdating || isBenchmarkUpdating : isBenchmarkUpdating;
   const isHeatmapUpdating = brandsEnabled ? isBrandUpdating : isBenchmarkUpdating;
   const statusMessage =
     coreMessage ||
@@ -1187,93 +1248,89 @@ export default function JourneyPage() {
     (brandsEnabled ? detailMessage : null) ||
     null;
   return (
-    <main className="space-y-6">
+    <main className="flex flex-col gap-12">
       {advancedControlsContent && advancedSlot ? createPortal(advancedControlsContent, advancedSlot) : null}
 
+      <div className="flex flex-wrap items-end justify-between gap-6">
+        <div className="flex min-w-0 flex-[1_1_640px] flex-col gap-3.5">
+          <h1 className="m-0 text-[40px] font-semibold leading-[1.1] tracking-[-0.02em]">Journey</h1>
+          <p className="m-0 max-w-[760px] font-serif text-[17px] leading-relaxed text-prosa">
+            Embudo de marca del foco frente a la comparación elegida. {scopeDescription}.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-stretch gap-2">
+          <FocusPicker
+            label="Foco"
+            value={flowFocus.key}
+            options={pickerOptions}
+            onChange={(key) => {
+              setFlowFocusKey(key);
+              if (key === flowCompareKey) setFlowCompareKey(null);
+            }}
+            onReset={flowFocusKey ? () => setFlowFocusKey(null) : undefined}
+            emphasis
+          />
+          <FocusPicker
+            label="Comparar con"
+            value={flowReference?.key ?? null}
+            emptyLabel="Sin referencia"
+            options={pickerOptions.filter((option) => option.key !== flowFocus.key)}
+            onChange={setFlowCompareKey}
+            onReset={flowCompareKey ? () => setFlowCompareKey(null) : undefined}
+          />
+        </div>
+      </div>
+
       {statusMessage && (
-        <section className="main-surface p-6">
-          <p className="text-sm text-red-600">
-            {statusMessage} Open Data {">"} Data Validation {">"} Journey Data for raw validation tables.
+        <section className="border border-terracota/40 bg-white p-5">
+          <p className="font-serif text-sm text-terracota">
+            {statusMessage} Revisa Datos {">"} Validación {">"} Journey para ver las tablas de origen.
           </p>
         </section>
       )}
 
+      <FocusKpis focus={flowFocus} reference={flowReference} referenceLabel={flowReferenceShort} />
+
       <section className="relative">
-        <HeroSankey
-          model={benchmarkFunnelModel}
-          selectedBrandNames={["Selection Benchmark"]}
-          benchmarkLabel="Global Benchmark"
-          title="Benchmark Funnel"
-          subtitle="Comparativa entre Selection Benchmark y Global Benchmark."
-          primaryLegendLabel="Selection Benchmark"
+        <JourneyFlow
+          focus={flowFocus}
+          reference={flowReference}
+          referenceLabel={flowReferenceLong}
+          benchmark={flowBenchEntity}
+          topReference={flowReference ?? selectionBenchEntity}
+          top={flowTop}
+          levelLabelPlural={flowLevelPlural}
+          levelLabelSingular={brandsEnabled ? "marca" : hierarchySingularByLevel[hierarchyLevel]}
+          onSelect={setFlowFocusKey}
+          insightsHref="#hallazgos"
+          insightsCount={journeyInsights.length}
+          source={sourceText}
         />
-        {isBenchmarkUpdating && (
-          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-[2rem] border border-amber-500/25 bg-white/55 backdrop-blur-[1px]">
-            <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-700">
-              {isCoreUpdating ? "Updating Global..." : "Updating Selection..."}
-            </span>
-          </div>
+        {isFlowUpdating && (
+          <UpdatingOverlay
+            label={isCoreUpdating ? "Actualizando benchmark global…" : isBrandUpdating ? "Actualizando marcas…" : "Actualizando selección…"}
+          />
         )}
       </section>
 
-      {brandsEnabled && (
-        <section className="relative">
-          <HeroSankey
-            model={journeyModel}
-            selectedBrandNames={selectedBrands}
-            focusBrandName={focusBrand}
-            compareBrandName={compareBrand}
-            benchmarkLabel={benchmarkLabel}
-          />
-          {isBrandUpdating && (
-            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-[2rem] border border-amber-500/25 bg-white/55 backdrop-blur-[1px]">
-              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-700">
-                Updating Brands...
-              </span>
-            </div>
-          )}
-        </section>
-      )}
-      {!brandsEnabled && (
-        <section className="relative">
-          <HeroSankey
-            model={nonBrandJourneyModel}
-            selectedBrandNames={nonBrandFunnelEntityNames}
-            benchmarkLabel={benchmarkLabel}
-            title={hierarchyTitleByLevel[hierarchyLevel]}
-            subtitle={hierarchySubtitleByLevel[hierarchyLevel]}
-            primaryLegendLabel={hierarchyLegendByLevel[hierarchyLevel]}
-            itemLabelPlural={
-              hierarchyLevel === "sector"
-                ? "sectores"
-                : hierarchyLevel === "subsector"
-                  ? "subsectores"
-                  : "categorias"
-            }
-            maxVisibleItems={hierarchyLevel === "sector" ? 5 : Math.max(nonBrandFunnelEntityNames.length, 1)}
-          />
-          {isBenchmarkUpdating && (
-            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-[2rem] border border-amber-500/25 bg-white/40">
-              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-700">
-                Updating Hierarchy...
-              </span>
-            </div>
-          )}
-        </section>
-      )}
-      <JourneyInsights insights={journeyInsights} />
-      {isInsightsPending && <p className="px-2 text-xs text-slate">Updating insights...</p>}
+      <div id="hallazgos" className="scroll-mt-48">
+        <JourneyInsights
+          insights={journeyInsights}
+          focusLabel={focusIsBenchmark ? `${selectionBenchEntity.name} frente al global` : flowFocus.name}
+        />
+        {isInsightsPending && <p className="mt-2 font-serif text-xs text-gris">Actualizando hallazgos…</p>}
+      </div>
+
       <section className="relative">
         <JourneyHeatmapTable
           matrix={journeyHeatmap}
           benchmarkLabel={benchmarkLabel}
+          entityLabel={brandsEnabled ? "marca" : hierarchySingularByLevel[hierarchyLevel]}
+          focusedBrandName={flowFocus.name}
+          source={sourceText.split(". Paso")[0] + ". La escala de color se calcula por columna."}
         />
         {isHeatmapUpdating && (
-          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-[2rem] border border-amber-500/25 bg-white/35">
-            <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-700">
-              {isBrandUpdating ? "Updating Brands..." : "Updating Benchmarks..."}
-            </span>
-          </div>
+          <UpdatingOverlay label={isBrandUpdating ? "Actualizando marcas…" : "Actualizando benchmarks…"} />
         )}
       </section>
     </main>
