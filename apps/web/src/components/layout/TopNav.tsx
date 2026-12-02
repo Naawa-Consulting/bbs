@@ -8,6 +8,7 @@ import { createSupabaseBrowserClient } from "../../lib/supabase/browser";
 type NavItem = {
   label: string;
   href: string;
+  group: "analisis" | "gestion";
 };
 
 type AuthzMe = {
@@ -17,26 +18,41 @@ type AuthzMe = {
 };
 
 const NAV_ITEMS: NavItem[] = [
-  { label: "Journey", href: "/journey" },
-  { label: "Network", href: "/demand-network" },
-  { label: "Trends", href: "/tracking" },
-  { label: "Agent", href: "/agent" },
-  { label: "Data", href: "/data" },
-  { label: "Admin", href: "/admin" },
+  { label: "Journey", href: "/journey", group: "analisis" },
+  { label: "Network", href: "/demand-network", group: "analisis" },
+  { label: "Tendencias", href: "/tracking", group: "analisis" },
+  { label: "Agente", href: "/agent", group: "analisis" },
+  { label: "Datos", href: "/data", group: "gestion" },
+  { label: "Admin", href: "/admin", group: "gestion" },
 ];
 
+// Pestaña sobre Verde Marca: activa en blanco con filete Liquen de 2 px; inactiva en Liquen claro.
 function NavTab({ item, active }: { item: NavItem; active: boolean }) {
   return (
     <Link
       href={item.href}
-      className={`inline-flex h-9 shrink-0 items-center rounded-full px-4 text-sm font-medium leading-none transition-colors ${
+      className={`flex h-16 shrink-0 items-center border-b-2 px-3.5 pt-0.5 text-[15px] leading-none transition-colors focus-visible:outline-liquen ${
         active
-          ? "bg-white text-ink shadow-sm ring-1 ring-ink/10"
-          : "text-slate hover:bg-white/75 hover:text-ink"
-      } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200`}
+          ? "border-liquen font-semibold text-white"
+          : "border-transparent font-medium text-liquen-claro hover:text-white"
+      }`}
       aria-current={active ? "page" : undefined}
     >
       {item.label}
+    </Link>
+  );
+}
+
+function Logo() {
+  return (
+    <Link
+      href="/journey"
+      aria-label="BBS, Brand Benchmark Suite, inicio"
+      className="flex shrink-0 items-center gap-3.5 py-3 focus-visible:outline-liquen"
+    >
+      <span className="pt-[3px] text-[26px] font-bold leading-none tracking-[-0.04em] text-white">BBS</span>
+      <span className="h-[26px] w-0.5 bg-liquen" aria-hidden="true" />
+      <span className="hidden pt-0.5 text-base font-normal leading-none text-humo sm:inline">Brand Benchmark Suite</span>
     </Link>
   );
 }
@@ -112,54 +128,51 @@ export default function TopNav() {
     }
   }
 
-  return (
-    <header className="fixed inset-x-0 top-0 z-40 border-b border-ink/10 bg-[#f7f8fa]/95 backdrop-blur">
-      <div className="mx-auto flex h-[68px] w-full max-w-[1800px] items-center gap-4 px-4 sm:px-6 lg:px-8">
-        <Link href="/journey" className="min-w-0 shrink-0 leading-tight">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-slate">BBS</p>
-          <p className="truncate text-sm font-semibold text-ink">Brand Benchmark Suite</p>
-        </Link>
+  const analysisItems = navItems.filter((item) => item.group === "analisis");
+  const managementItems = navItems.filter((item) => item.group === "gestion");
+  const isActive = (href: string) => Boolean(pathname?.startsWith(href));
 
-        <nav className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overflow-y-visible py-1">
-          {navItems.map((item) => {
-            const active =
-              item.href === "/data"
-                ? pathname?.startsWith("/data")
-                : item.href === "/admin"
-                  ? pathname?.startsWith("/admin")
-                : item.href === "/agent"
-                  ? pathname?.startsWith("/agent")
-                : pathname?.startsWith(item.href);
-            return <NavTab key={item.href} item={item} active={Boolean(active)} />;
-          })}
+  return (
+    <header className="fixed inset-x-0 top-0 z-40 bg-marca text-humo">
+      <div className="mx-auto flex h-16 w-full max-w-[1800px] items-center gap-7 px-4 sm:px-6 lg:px-8">
+        <Logo />
+
+        <nav aria-label="Módulos" className="flex min-w-0 flex-1 items-center gap-1 self-stretch overflow-x-auto">
+          {analysisItems.map((item) => (
+            <NavTab key={item.href} item={item} active={isActive(item.href)} />
+          ))}
+          {managementItems.length > 0 ? (
+            <>
+              <span className="mx-2 h-5 w-px shrink-0 bg-calor-4" aria-hidden="true" />
+              {managementItems.map((item) => (
+                <NavTab key={item.href} item={item} active={isActive(item.href)} />
+              ))}
+            </>
+          ) : null}
         </nav>
 
-        <div className="hidden shrink-0 items-center gap-2 md:flex">
+        <div className="hidden shrink-0 items-center gap-3 md:flex">
           <button
             type="button"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-ink/10 bg-white text-sm text-slate shadow-sm transition hover:text-ink"
-            aria-label="Help"
-            title="Help"
+            className="h-9 border border-calor-3 bg-transparent px-3.5 text-sm font-medium text-humo transition-colors hover:bg-white/10 focus-visible:outline-liquen"
           >
-            ?
+            Ayuda
           </button>
           {authEnabled ? (
             <button
               type="button"
               onClick={handleLogout}
               disabled={loggingOut}
-              className="inline-flex h-9 items-center justify-center rounded-full border border-ink/10 bg-white px-3 text-xs font-semibold text-slate shadow-sm transition hover:text-ink disabled:opacity-60"
-              aria-label="Logout"
-              title="Logout"
+              className="h-9 bg-grafito px-3.5 text-sm font-semibold text-liquen-claro transition-colors hover:text-white focus-visible:outline-liquen disabled:opacity-60"
             >
-              {loggingOut ? "Signing out..." : "Logout"}
+              {loggingOut ? "Cerrando sesión…" : "Cerrar sesión"}
             </button>
           ) : (
             <button
               type="button"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-ink/10 bg-white text-xs font-semibold text-slate shadow-sm transition hover:text-ink"
-              aria-label="User"
-              title="User"
+              aria-label="Cuenta"
+              title="Cuenta"
+              className="h-9 w-9 bg-grafito text-[13px] font-semibold text-liquen-claro transition-colors hover:text-white focus-visible:outline-liquen"
             >
               U
             </button>

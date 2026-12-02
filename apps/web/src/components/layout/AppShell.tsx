@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import TopNav from "./TopNav";
 import ScopeBar from "./ScopeBar";
 import { ScopeProvider } from "./ScopeProvider";
+import SiteFooter from "./SiteFooter";
 
 type AppShellProps = {
   children: React.ReactNode;
@@ -16,14 +17,14 @@ export default function AppShell({ children, layoutVariant = "content" }: AppShe
 
   return (
     <ScopeProvider>
-      <div className="min-h-screen bg-app">
+      <div className="flex min-h-screen flex-col bg-app">
         {!isAuthPage ? <TopNav /> : null}
         {!isAuthPage ? (
-          <div className="pt-[68px]">
+          <div className="pt-16">
             <ScopeBar />
           </div>
         ) : null}
-        <main className={`pb-8 ${isAuthPage ? "pt-0" : "pt-6"}`}>
+        <main className={`flex-1 ${isAuthPage ? "pb-8 pt-0" : "pb-16 pt-6"}`}>
           <div
             className={`mx-auto w-full px-4 sm:px-6 lg:px-8 ${
               layoutVariant === "canvas" ? "max-w-[1800px]" : "max-w-[1440px]"
@@ -32,6 +33,7 @@ export default function AppShell({ children, layoutVariant = "content" }: AppShe
             {children}
           </div>
         </main>
+        {!isAuthPage ? <SiteFooter /> : null}
       </div>
     </ScopeProvider>
   );

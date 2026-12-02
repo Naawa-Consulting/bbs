@@ -275,7 +275,7 @@ export default function AgentPage() {
   );
 
   return (
-    <div className="grid min-h-[calc(100vh-140px)] grid-cols-12 gap-4">
+    <div className="grid min-h-[calc(100vh-240px)] grid-cols-12 gap-4">
       <aside className="col-span-12 rounded-2xl border border-ink/10 bg-white p-3 shadow-sm lg:col-span-4 xl:col-span-3">
         <div className="mb-3 flex items-center justify-between gap-2">
           <h1 className="text-sm font-semibold text-ink">Agent</h1>
@@ -287,7 +287,7 @@ export default function AgentPage() {
             New chat
           </button>
         </div>
-        <div className="space-y-2 overflow-y-auto pr-1" style={{ maxHeight: "calc(100vh - 230px)" }}>
+        <div className="space-y-2 overflow-y-auto pr-1" style={{ maxHeight: "calc(100vh - 330px)" }}>
           {loadingConversations ? <p className="text-xs text-slate">Loading conversations...</p> : null}
           {!loadingConversations && !conversations.length ? (
             <p className="rounded-lg border border-dashed border-ink/20 px-3 py-4 text-xs text-slate">
@@ -339,7 +339,7 @@ export default function AgentPage() {
         <div
           ref={messagesContainerRef}
           className="space-y-3 overflow-y-auto px-4 py-4"
-          style={{ maxHeight: "calc(100vh - 330px)" }}
+          style={{ maxHeight: "calc(100vh - 430px)" }}
         >
           {!activeConversationId ? (
             <div className="rounded-xl border border-dashed border-ink/20 p-4 text-sm text-slate">
