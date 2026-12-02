@@ -5,7 +5,9 @@
 // el top 5 por Journey Index en flujos pequeños a la misma escala, seleccionables.
 // Etapas sin dato se dejan vacías (sin imputar cero): el nodo no se dibuja y sus enlaces tampoco.
 
+import { useLang, type Lang } from "../../../lib/i18n";
 import type { JourneyStage } from "../data/journeySchema";
+import { stageName } from "../data/stageNames";
 
 export const FLOW_STAGES: JourneyStage[] = [
   "Brand Awareness",
@@ -14,8 +16,12 @@ export const FLOW_STAGES: JourneyStage[] = [
   "Brand Satisfaction",
   "Brand Recommendation",
 ];
-export const STAGE_NAMES = ["Awareness", "Consideración", "Compra", "Satisfacción", "Recomendación"];
-const STAGE_SHORT = ["Awareness", "Consid.", "Compra", "Satisf.", "Recom."];
+/** Nombres de las etapas del flujo, en el orden de FLOW_STAGES. */
+export const flowStageNames = (lang: Lang) => FLOW_STAGES.map((stage) => stageName(stage, lang));
+const STAGE_SHORT: Record<Lang, string[]> = {
+  es: ["Awareness", "Consid.", "Compra", "Satisf.", "Recom."],
+  en: ["Awareness", "Consid.", "Purchase", "Satisf.", "Recom."],
+};
 
 export type FlowEntity = {
   key: string;
@@ -29,7 +35,7 @@ export type FlowEntity = {
 
 const COLOR = {
   avanza: "#8FAF98",
-  sale: "#DEDED8",
+  sale: "#E2E2DC", // Filete: la pérdida se lee como superficie neutra, no como dato.
   eje: "#C8C8C2",
   nodo: "#2E7D55",
   bench: "#B4693F",
@@ -41,9 +47,26 @@ const COLOR = {
   neg: "#8F5334",
 };
 
-const isBenchLabel = (label: string) => label.toLowerCase().startsWith("benchmark");
-const deRef = (label: string) => (isBenchLabel(label) ? `del ${label}` : `de ${label}`);
-const frenteRef = (label: string) => (isBenchLabel(label) ? `frente al ${label}` : `frente a ${label}`);
+const isBenchLabel = (label: string) => {
+  const lower = label.toLowerCase();
+  return lower.startsWith("benchmark") || lower.endsWith("benchmark");
+};
+const deRef = (label: string, lang: Lang) =>
+  lang === "en"
+    ? isBenchLabel(label)
+      ? `for the ${label}`
+      : `for ${label}`
+    : isBenchLabel(label)
+      ? `del ${label}`
+      : `de ${label}`;
+const frenteRef = (label: string, lang: Lang) =>
+  lang === "en"
+    ? isBenchLabel(label)
+      ? `vs. the ${label}`
+      : `vs. ${label}`
+    : isBenchLabel(label)
+      ? `frente al ${label}`
+      : `frente a ${label}`;
 
 const MINUS = "−";
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -207,14 +230,16 @@ const maxValue = (entities: Array<FlowEntity | null>) =>
   );
 
 function HeroFlow({ entity, reference, crit }: { entity: FlowEntity; reference: FlowEntity | null; crit: number | null }) {
+  const { t, lang } = useLang();
   const g: Geometry = { ...HERO, scale: 280 / maxValue([entity, reference]) };
   const links = buildLinks(entity, g, crit);
-  const aria = `Flujo de ${entity.name}: ${entity.values.map(fmtPct).join(", ")} por etapa`;
+  const values = entity.values.map(fmtPct).join(", ");
+  const aria = t(`Flujo de ${entity.name}: ${values} por etapa`, `${entity.name} flow: ${values} by stage`);
   return (
     <svg viewBox="0 0 800 420" role="img" aria-label={aria} className="block h-auto w-full min-w-[600px] font-sans">
       <FlowMarks entity={entity} reference={reference} g={g} crit={crit} />
       <g fontSize={14} fontWeight={600} fill={COLOR.tinta}>
-        {STAGE_NAMES.map((name, i) => (
+        {flowStageNames(lang).map((name, i) => (
           <text key={name} x={i === 4 ? 784 : g.x0 + i * g.step} y={26} textAnchor={i === 4 ? "end" : undefined}>
             {name}
           </text>
@@ -235,7 +260,7 @@ function HeroFlow({ entity, reference, crit }: { entity: FlowEntity; reference: 
         return (
           <g key={`cv${j}`}>
             <text x={x} y={90} fontSize={14} fontWeight={600} fill={COLOR.tinta}>
-              {Math.round(c * 100)}% avanza
+              {Math.round(c * 100)}% {t("avanza", "move on")}
             </text>
             {rc != null ? (
               <text x={x} y={106} fontSize={12} fill={COLOR.prosa}>
@@ -252,7 +277,11 @@ function HeroFlow({ entity, reference, crit }: { entity: FlowEntity; reference: 
             {l.drop >= 0 ? `${MINUS}${(l.drop * 100).toFixed(1)} pts` : `+${(-l.drop * 100).toFixed(1)} pts`}
           </text>
           <text x={l.labelX} y={410} fontSize={12} fill={COLOR.gris}>
-            {l.drop >= 0 ? (l.crit ? "salen · crítico" : "salen") : "suben"}
+            {l.drop >= 0
+              ? l.crit
+                ? t("salen · crítico", "drop off · critical")
+                : t("salen", "drop off")
+              : t("suben", "rise")}
           </text>
         </g>
       ))}
@@ -281,25 +310,31 @@ function ReadingPanel({
   insightsHref?: string;
   insightsCount?: number;
 }) {
+  const { t, lang } = useLang();
+  const stageNames = flowStageNames(lang);
   const loss = biggestLoss(entity);
   const idxDelta = indexDelta(entity, reference);
   const csatDelta = reference && entity.csat != null && reference.csat != null ? entity.csat - reference.csat : null;
   const npsDelta = reference && entity.nps != null && reference.nps != null ? entity.nps - reference.nps : null;
   const cc = crit != null ? conversion(entity.values, crit) : null;
   const cb = crit != null && reference ? conversion(reference.values, crit) : null;
+  const critGap = cc != null && cb != null ? signed(Math.round(cc * 100) - Math.round(cb * 100), 0) : "";
   const critDetail =
     cc == null
-      ? "Sin conversiones suficientes para calcularlo."
+      ? t("Sin conversiones suficientes para calcularlo.", "Not enough conversions to calculate it.")
       : cb != null
-        ? `${Math.round(cc * 100)}% avanza frente a ${Math.round(cb * 100)}% ${deRef(referenceLabel)} (${signed(
-            Math.round(cc * 100) - Math.round(cb * 100),
-            0
-          )} pts).`
-        : `La conversión más baja del embudo: ${Math.round(cc * 100)}% avanza.`;
+        ? t(
+            `${Math.round(cc * 100)}% avanza frente a ${Math.round(cb * 100)}% ${deRef(referenceLabel, lang)} (${critGap} pts).`,
+            `${Math.round(cc * 100)}% move on vs. ${Math.round(cb * 100)}% ${deRef(referenceLabel, lang)} (${critGap} pts).`
+          )
+        : t(
+            `La conversión más baja del embudo: ${Math.round(cc * 100)}% avanza.`,
+            `The lowest conversion in the funnel: ${Math.round(cc * 100)}% move on.`
+          );
 
   return (
     <aside
-      aria-label="Lectura del embudo"
+      aria-label={t("Lectura del embudo", "Funnel reading")}
       className="flex min-w-0 flex-[1_1_280px] flex-col gap-[18px] border-filete pt-6 md:border-l md:pl-7 md:pt-0"
     >
       <div className="flex flex-col gap-1">
@@ -309,25 +344,30 @@ function ReadingPanel({
             {entity.index == null ? "—" : Math.round(entity.index)}
           </span>
           <span className="text-sm font-semibold" style={{ color: deltaColor(idxDelta, 0.5) }}>
-            {idxDelta == null ? "referencia" : `${signed(idxDelta, 0)} vs ${referenceLabel}`}
+            {idxDelta == null ? t("referencia", "reference") : `${signed(idxDelta, 0)} vs ${referenceLabel}`}
           </span>
         </div>
       </div>
       <div className="h-px bg-filete" />
       <div className="flex flex-col gap-1.5">
-        <span className="etiqueta text-[11px]">Paso crítico</span>
+        <span className="etiqueta text-[11px]">{t("Paso crítico", "Critical step")}</span>
         <span className="text-lg font-semibold">
-          {crit == null ? "—" : `${STAGE_NAMES[crit]} → ${STAGE_NAMES[crit + 1]}`}
+          {crit == null ? "—" : `${stageNames[crit]} → ${stageNames[crit + 1]}`}
         </span>
         <span className="font-serif text-sm text-prosa">{critDetail}</span>
       </div>
       <div className="flex flex-col gap-1.5">
-        <span className="etiqueta text-[11px]">Mayor salida</span>
+        <span className="etiqueta text-[11px]">{t("Mayor salida", "Largest drop-off")}</span>
         <span className="text-lg font-semibold">
-          {loss ? `${STAGE_NAMES[loss.step]} → ${STAGE_NAMES[loss.step + 1]}` : "—"}
+          {loss ? `${stageNames[loss.step]} → ${stageNames[loss.step + 1]}` : "—"}
         </span>
         <span className="font-serif text-sm text-prosa">
-          {loss ? `Salen ${(loss.drop * 100).toFixed(1)} pts de la base en este paso.` : "Sin datos suficientes."}
+          {loss
+            ? t(
+                `Salen ${(loss.drop * 100).toFixed(1)} pts de la base en este paso.`,
+                `${(loss.drop * 100).toFixed(1)} pts of the base drop off at this step.`
+              )
+            : t("Sin datos suficientes.", "Not enough data.")}
         </span>
       </div>
       <div className="h-px bg-filete" />
@@ -342,7 +382,7 @@ function ReadingPanel({
             <span className="etiqueta text-[11px]">{label}</span>
             <span className="text-2xl font-semibold tabular-nums">{fmtPct(value)}</span>
             <span className="text-[13px] font-medium" style={{ color: deltaColor(delta, 0.0005) }}>
-              {delta == null ? "referencia" : `${signed(delta * 100)} pts`}
+              {delta == null ? t("referencia", "reference") : `${signed(delta * 100)} pts`}
             </span>
           </div>
         ))}
@@ -353,7 +393,10 @@ function ReadingPanel({
           href={insightsHref}
           className="text-[15px] font-medium text-marca underline decoration-liquen underline-offset-4 hover:text-tinta"
         >
-          Ver los {insightsCount} hallazgos
+          {t(
+            `Ver los ${insightsCount} hallazgos`,
+            insightsCount === 1 ? "See the 1 finding" : `See the ${insightsCount} findings`
+          )}
         </a>
       ) : null}
     </aside>
@@ -375,14 +418,19 @@ function MiniFlow({
   selected: boolean;
   onSelect: () => void;
 }) {
+  const { t, lang } = useLang();
   const crit = criticalStep(entity, reference);
   const g: Geometry = { ...MINI, scale };
+  const indexText = entity.index == null ? t("sin dato", "no data") : String(Math.round(entity.index));
   return (
     <button
       type="button"
       onClick={onSelect}
       aria-pressed={selected}
-      aria-label={`${entity.name}, Journey Index ${entity.index == null ? "sin dato" : Math.round(entity.index)}. Ver en el embudo principal`}
+      aria-label={t(
+        `${entity.name}, Journey Index ${indexText}. Ver en el embudo principal`,
+        `${entity.name}, Journey Index ${indexText}. View in the main funnel`
+      )}
       className={`flex flex-col gap-2 px-3.5 pb-3 pt-3.5 text-left text-tinta transition-colors ${
         selected ? "border-2 border-marca bg-niebla" : "border border-filete bg-white hover:border-borde"
       }`}
@@ -397,8 +445,10 @@ function MiniFlow({
         <line x1={0} y1={132} x2={260} y2={132} stroke={COLOR.eje} strokeWidth={1} />
       </svg>
       <span className="text-xs text-prosa">
-        Crítico:{" "}
-        <span className="font-semibold">{crit == null ? "—" : `${STAGE_SHORT[crit]} → ${STAGE_SHORT[crit + 1]}`}</span>
+        {t("Crítico:", "Critical:")}{" "}
+        <span className="font-semibold">
+          {crit == null ? "—" : `${STAGE_SHORT[lang][crit]} → ${STAGE_SHORT[lang][crit + 1]}`}
+        </span>
       </span>
     </button>
   );
@@ -414,9 +464,11 @@ export function FocusKpis({
   reference: FlowEntity | null;
   referenceLabel: string;
 }) {
+  const { t, lang } = useLang();
+  const stageNames = flowStageNames(lang);
   const items: Array<{ label: string; value: string; delta: number | null; unit: string }> = [
     ...[0, 1, 2].map((i) => ({
-      label: STAGE_NAMES[i],
+      label: stageNames[i],
       value: fmtPct(focus.values[i]),
       delta: reference && focus.values[i] != null && reference.values[i] != null ? (focus.values[i]! - reference.values[i]!) * 100 : null,
       unit: " pts",
@@ -442,7 +494,7 @@ export function FocusKpis({
   ];
   return (
     <section
-      aria-label="Cifras clave"
+      aria-label={t("Cifras clave", "Key figures")}
       className="grid border-b border-t border-b-filete border-t-tinta bg-white [grid-template-columns:repeat(auto-fit,minmax(170px,1fr))]"
     >
       {items.map((item) => (
@@ -452,8 +504,8 @@ export function FocusKpis({
           <span className="text-sm font-medium tabular-nums" style={{ color: deltaColor(item.delta, item.unit ? 0.05 : 0.5) }}>
             {item.delta == null
               ? reference && !(item.label === "Journey Index" && isBenchmarkKey(focus.key))
-                ? "sin dato"
-                : "referencia"
+                ? t("sin dato", "no data")
+                : t("referencia", "reference")
               : `${signed(item.delta, item.unit ? 1 : 0)}${item.unit} vs ${referenceLabel}`}
           </span>
         </div>
@@ -488,12 +540,14 @@ export default function JourneyFlow({
   topReference,
   top,
   levelLabelPlural,
-  levelLabelSingular = "elemento",
+  levelLabelSingular,
   onSelect,
   insightsHref,
   insightsCount,
   source,
 }: JourneyFlowProps) {
+  const { t, lang } = useLang();
+  const singular = levelLabelSingular ?? t("elemento", "item");
   const isBench = focus.key === benchmark.key;
   const crit = criticalStep(focus, reference);
   const miniScale = 110 / maxValue([...top, topReference]);
@@ -501,17 +555,25 @@ export default function JourneyFlow({
   return (
     <figure className="m-0 flex flex-col border border-filete bg-white">
       <div className="flex flex-col gap-2 px-8 pb-2 pt-8">
-        <span className="etiqueta text-[11px]">Gráfica 1 · pts de la base que avanzan y que salen en cada etapa</span>
-        <h2 className="m-0 text-[28px] font-medium leading-tight tracking-[-0.01em]">Embudo de marca</h2>
+        <span className="etiqueta text-[11px]">
+          {t(
+            "Gráfica 1 · pts de la base que avanzan y que salen en cada etapa",
+            "Chart 1 · pts of the base that move on and drop off at each stage"
+          )}
+        </span>
+        <h2 className="m-0 text-[28px] font-medium leading-tight tracking-[-0.01em]">{t("Embudo de marca", "Brand funnel")}</h2>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 font-serif text-sm text-gris">
           <span className="flex items-center gap-1.5">
-            <span className="h-3.5 w-2.5 bg-serie-1" />% en la etapa
+            <span className="h-3.5 w-2.5 bg-serie-1" />
+            {t("% en la etapa", "% at the stage")}
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-[18px] bg-calor-3" />avanza
+            <span className="h-2.5 w-[18px] bg-calor-3" />
+            {t("avanza", "moves on")}
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-[18px] bg-[#DEDED8]" />sale
+            <span className="h-2.5 w-[18px] bg-filete" />
+            {t("sale", "drops off")}
           </span>
           {reference ? (
             <span className="flex items-center gap-1.5">
@@ -520,7 +582,8 @@ export default function JourneyFlow({
             </span>
           ) : null}
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-[18px] bg-grafito" />paso crítico
+            <span className="h-2.5 w-[18px] bg-grafito" />
+            {t("paso crítico", "critical step")}
           </span>
         </div>
       </div>
@@ -529,7 +592,7 @@ export default function JourneyFlow({
         <div className="flex min-w-0 flex-[999_1_620px] flex-col gap-1 md:pr-8">
           <div className="flex flex-wrap items-baseline gap-3">
             <span className="text-[22px] font-semibold">{focus.name}</span>
-            {reference ? <span className="text-sm text-gris">{frenteRef(referenceLabel)}</span> : null}
+            {reference ? <span className="text-sm text-gris">{frenteRef(referenceLabel, lang)}</span> : null}
           </div>
           <div className="overflow-x-auto">
             <HeroFlow entity={focus} reference={reference} crit={crit} />
@@ -549,12 +612,19 @@ export default function JourneyFlow({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-col gap-1">
             <span className="etiqueta text-[11px] text-marca">
-              {top.length >= 5 ? `Top 5 ${levelLabelPlural}` : levelLabelPlural} por Journey Index · misma escala
+              {top.length >= 5 ? `Top 5 ${levelLabelPlural}` : levelLabelPlural}{" "}
+              {t("por Journey Index · misma escala", "by Journey Index · same scale")}
             </span>
             <span className="font-serif text-sm text-gris">
               {top.length >= 2
-                ? "El nivel sigue a tu selección: sectores, subsectores, categorías o marcas. Elige uno para verlo arriba."
-                : "El nivel sigue a tu selección: sectores, subsectores, categorías o marcas."}
+                ? t(
+                    "El nivel sigue a tu selección: sectores, subsectores, categorías o marcas. Elige uno para verlo arriba.",
+                    "The level follows your selection: sectors, subsectors, categories or brands. Pick one to see it above."
+                  )
+                : t(
+                    "El nivel sigue a tu selección: sectores, subsectores, categorías o marcas.",
+                    "The level follows your selection: sectors, subsectors, categories or brands."
+                  )}
             </span>
           </div>
           <button
@@ -585,8 +655,11 @@ export default function JourneyFlow({
         ) : (
           <p className="font-serif text-sm text-gris">
             {top.length === 1
-              ? `Solo hay ${/a$/.test(levelLabelSingular) ? "una" : "un"} ${levelLabelSingular} en esta selección (${top[0].name}), así que no hay comparativa. Elige otro nivel en la barra de alcance para comparar.`
-              : `No hay ${levelLabelPlural} con datos en esta selección.`}
+              ? t(
+                  `Solo hay ${/a$/.test(singular) ? "una" : "un"} ${singular} en esta selección (${top[0].name}), así que no hay comparativa. Elige otro nivel en la barra de alcance para comparar.`,
+                  `There is only one ${singular} in this selection (${top[0].name}), so there is nothing to compare. Pick another level in the scope bar to compare.`
+                )
+              : t(`No hay ${levelLabelPlural} con datos en esta selección.`, `No ${levelLabelPlural} with data in this selection.`)}
           </p>
         )}
       </div>

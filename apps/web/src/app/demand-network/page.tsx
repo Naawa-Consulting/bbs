@@ -17,6 +17,7 @@ import TimeView from "../../components/demand-network/views/TimeView";
 import type { DNViewMode } from "../../components/demand-network/views/types";
 import { ChipToggleGroup, Toolbar } from "../../components/demand-network/ControlsToolbar";
 import { useScope, type StudyOption } from "../../components/layout/ScopeProvider";
+import { pick, useLang, type Lang } from "../../lib/i18n";
 
 type NetworkNode = {
   id: string;
@@ -74,12 +75,12 @@ type NetworkResponse = {
 
 const METRICS = ["recall", "consideration", "purchase"] as const;
 // Vistas del rediseño naawa. El grafo de fuerzas anterior («Grafo») se retiró por decisión del usuario.
-const VIEW_OPTIONS: Array<{ label: string; value: DNViewMode }> = [
-  { label: "Red", value: "radial" },
-  { label: "Matriz", value: "matrix" },
-  { label: "Flujo", value: "sankey" },
-  { label: "Por sector", value: "multiples" },
-  { label: "En el tiempo", value: "time" },
+const VIEW_OPTIONS: Array<{ label: { es: string; en: string }; value: DNViewMode }> = [
+  { label: { es: "Red", en: "Network" }, value: "radial" },
+  { label: { es: "Matriz", en: "Matrix" }, value: "matrix" },
+  { label: { es: "Flujo", en: "Flow" }, value: "sankey" },
+  { label: { es: "Por sector", en: "By sector" }, value: "multiples" },
+  { label: { es: "En el tiempo", en: "Over time" }, value: "time" },
 ];
 
 type LoadState = "idle" | "loading" | "error";
@@ -90,12 +91,12 @@ type BenchmarkGroupLevel = "sector" | "subsector" | "category" | "selection_benc
 
 const BRANDS_MODE_STORAGE_KEY = "bbs_brands_mode";
 
-const metricLabel = (metric: MetricKey) => {
+const metricLabel = (metric: MetricKey, lang: Lang) => {
   switch (metric) {
     case "consideration":
-      return "Consideración";
+      return pick(lang, "Consideración", "Consideration");
     case "purchase":
-      return "Compra";
+      return pick(lang, "Compra", "Purchase");
     default:
       return "Recall";
   }
@@ -429,6 +430,7 @@ function InlineSelect({
 }
 
 export default function DemandNetworkPage() {
+  const { t, lang } = useLang();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -664,13 +666,13 @@ export default function DemandNetworkPage() {
   const highlightSector = highlightPick ?? scope.sector ?? null;
   const entityLabels =
     brandsMode === "enable"
-      ? { plural: "marcas", singular: "marca" }
+      ? { plural: t("marcas", "brands"), singular: t("marca", "brand") }
       : benchmarkGroupLevel === "sector"
-        ? { plural: "sectores", singular: "sector" }
+        ? { plural: t("sectores", "sectors"), singular: "sector" }
         : benchmarkGroupLevel === "subsector"
-          ? { plural: "subsectores", singular: "subsector" }
+          ? { plural: t("subsectores", "subsectors"), singular: "subsector" }
           : benchmarkGroupLevel === "category"
-            ? { plural: "categorías", singular: "categoría" }
+            ? { plural: t("categorías", "categories"), singular: t("categoría", "category") }
             : { plural: "benchmark", singular: "benchmark" };
   const scopeYears = useMemo(() => {
     if (scope.years.length) return scope.years.slice().sort();
@@ -686,8 +688,15 @@ export default function DemandNetworkPage() {
       ? scopeYears[0]
       : `${scopeYears[0]}–${scopeYears[scopeYears.length - 1]}`
     : "";
-  const sourceText = `Fuente: BBS, base consolidada de estudios${yearsText ? ` ${yearsText}` : ""}.`;
-  const RADIAL_LEVEL_LABEL: Record<RadialLevel, string> = { sector: "Sector", subsector: "Subsector", category: "Categoría" };
+  const sourceText = t(
+    `Fuente: BBS, base consolidada de estudios${yearsText ? ` ${yearsText}` : ""}.`,
+    `Source: BBS, consolidated study base${yearsText ? ` ${yearsText}` : ""}.`
+  );
+  const RADIAL_LEVEL_LABEL: Record<RadialLevel, string> = {
+    sector: "Sector",
+    subsector: "Subsector",
+    category: t("Categoría", "Category"),
+  };
   const defaultRadialLevel: RadialLevel =
     brandsMode === "enable" ? "category" : benchmarkGroupLevel === "selection_benchmark" ? "category" : benchmarkGroupLevel;
   const radialLevel = radialLevelPick ?? defaultRadialLevel;
@@ -736,11 +745,14 @@ export default function DemandNetworkPage() {
       });
       const grouping =
         radialLevel === "sector" ? "sector" : radialLevel === "subsector" ? "sector y subsector" : "sector, subsector y categoría";
+      const groupingEn =
+        radialLevel === "sector" ? "sector" : radialLevel === "subsector" ? "sector and subsector" : "sector, subsector and category";
       const entity: RadialEntity = {
         plural: "marcas",
         singular: "marca",
         feminine: true,
         description: `una marca, agrupada por ${grouping}`,
+        en: { plural: "brands", singular: "brand", description: `a brand, grouped by ${groupingEn}` },
       };
       return { nodes, links: data.links, entity };
     }
@@ -762,10 +774,28 @@ export default function DemandNetworkPage() {
     });
     const entity: RadialEntity =
       radialLevel === "sector"
-        ? { plural: "sectores", singular: "sector", feminine: false, description: "un sector" }
+        ? {
+            plural: "sectores",
+            singular: "sector",
+            feminine: false,
+            description: "un sector",
+            en: { plural: "sectors", singular: "sector", description: "a sector" },
+          }
         : radialLevel === "subsector"
-          ? { plural: "subsectores", singular: "subsector", feminine: false, description: "un subsector, agrupado por sector" }
-          : { plural: "categorías", singular: "categoría", feminine: true, description: "una categoría, agrupada por sector y subsector" };
+          ? {
+              plural: "subsectores",
+              singular: "subsector",
+              feminine: false,
+              description: "un subsector, agrupado por sector",
+              en: { plural: "subsectors", singular: "subsector", description: "a subsector, grouped by sector" },
+            }
+          : {
+              plural: "categorías",
+              singular: "categoría",
+              feminine: true,
+              description: "una categoría, agrupada por sector y subsector",
+              en: { plural: "categories", singular: "category", description: "a category, grouped by sector and subsector" },
+            };
     return { nodes, links: aggregated.links, entity };
   }, [brandsMode, data, radialLevel, scope.category, studiesById]);
 
@@ -778,17 +808,20 @@ export default function DemandNetworkPage() {
   const advancedControlsContent = advancedOpen ? (
     <Toolbar className="w-full max-w-full">
       <ChipToggleGroup
-        label="Marcas"
-        tooltip="Por marca muestra cada marca; por nivel agrupa en benchmarks (sector, subsector o categoría)."
+        label={t("Marcas", "Brands")}
+        tooltip={t(
+          "Por marca muestra cada marca; por nivel agrupa en benchmarks (sector, subsector o categoría).",
+          "By brand shows each brand; by level groups them into benchmarks (sector, subsector or category)."
+        )}
         value={brandsMode}
         options={[
           {
-            label: "Por marca",
+            label: t("Por marca", "By brand"),
             value: "enable" as const,
             disabled: !canToggleBrands,
-            tooltip: !canToggleBrands ? "Sin permiso para ver marcas." : undefined,
+            tooltip: !canToggleBrands ? t("Sin permiso para ver marcas.", "No permission to view brands.") : undefined,
           },
-          { label: "Por nivel", value: "disable" as const },
+          { label: t("Por nivel", "By level"), value: "disable" as const },
         ]}
         onChange={setBrandsModeWithUrl}
       />
@@ -800,14 +833,18 @@ export default function DemandNetworkPage() {
       {advancedControlsContent && advancedSlot ? createPortal(advancedControlsContent, advancedSlot) : null}
 
       <div className="flex flex-col gap-3.5">
-        <h1 className="m-0 text-[40px] font-semibold leading-[1.1] tracking-[-0.02em]">Demand Network</h1>
+        {/* Igual que la pestaña del menú. */}
+        <h1 className="m-0 text-[40px] font-semibold leading-[1.1] tracking-[-0.02em]">Network</h1>
         <p className="m-0 max-w-[760px] font-serif text-[17px] leading-relaxed text-prosa">
-          Todas las conexiones entre marcas y medios: cada marca medida, unida a cada touchpoint donde los usuarios la recuerdan.
+          {t(
+            "Todas las conexiones entre marcas y medios: cada marca medida, unida a cada touchpoint donde los usuarios la recuerdan.",
+            "Every connection between brands and media: each measured brand, linked to every touchpoint where people recall it."
+          )}
         </p>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-t border-b-filete border-t-tinta py-2.5">
-        <div role="group" aria-label="Vista" className="flex flex-wrap divide-x divide-filete border border-borde">
+        <div role="group" aria-label={t("Vista", "View")} className="flex flex-wrap divide-x divide-filete border border-borde">
           {VIEW_OPTIONS.map((option) => (
             <button
               key={option.value}
@@ -818,14 +855,14 @@ export default function DemandNetworkPage() {
                 viewMode === option.value ? "bg-marca text-white" : "bg-white text-tinta hover:bg-niebla"
               }`}
             >
-              {option.label}
+              {option.label[lang]}
             </button>
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-5">
           {viewMode === "radial" ? (
             <InlineSelect
-              label={brandsMode === "enable" ? "Agrupar marcas por" : "Agrupar por"}
+              label={brandsMode === "enable" ? t("Agrupar marcas por", "Group brands by") : t("Agrupar por", "Group by")}
               value={radialLevel}
               options={(["sector", "subsector", "category"] as const).map((level) => ({
                 value: level,
@@ -836,27 +873,27 @@ export default function DemandNetworkPage() {
           ) : null}
           {viewMode === "radial" ? (
             <InlineSelect
-              label="Conexiones"
+              label={t("Conexiones", "Connections")}
               value={radialLinkMode}
               options={[
-                { value: "featured", label: "Destacadas" },
-                { value: "all", label: "Todas" },
+                { value: "featured", label: t("Destacadas", "Featured") },
+                { value: "all", label: t("Todas", "All") },
               ]}
               onChange={(value) => setRadialLinkMode(value as RadialLinkMode)}
             />
           ) : null}
           {viewMode !== "time" ? (
             <InlineSelect
-              label="Resaltar"
+              label={t("Resaltar", "Highlight")}
               value={highlightSector ?? ""}
-              options={[{ value: "", label: "Ninguno" }, ...rawSectors.map((sector) => ({ value: sector, label: sector }))]}
+              options={[{ value: "", label: t("Ninguno", "None") }, ...rawSectors.map((sector) => ({ value: sector, label: sector }))]}
               onChange={(value) => setHighlightPick(value || null)}
             />
           ) : null}
           <InlineSelect
-            label="Métrica"
+            label={t("Métrica", "Metric")}
             value={metric}
-            options={METRICS.map((item) => ({ value: item, label: metricLabel(item) }))}
+            options={METRICS.map((item) => ({ value: item, label: metricLabel(item, lang) }))}
             onChange={(value) => setMetric(value as MetricKey)}
           />
         </div>
@@ -869,8 +906,14 @@ export default function DemandNetworkPage() {
         {selectedBrandsWithoutLinks > 0 && (
           <div className="mb-4 border border-borde bg-white px-4 py-3 font-serif text-sm text-prosa">
             {selectedBrandsWithoutLinks === 1
-              ? "1 marca seleccionada no tiene conexiones en el alcance actual."
-              : `${selectedBrandsWithoutLinks} marcas seleccionadas no tienen conexiones en el alcance actual.`}
+              ? t(
+                  "1 marca seleccionada no tiene conexiones en el alcance actual.",
+                  "1 selected brand has no connections in the current scope."
+                )
+              : t(
+                  `${selectedBrandsWithoutLinks} marcas seleccionadas no tienen conexiones en el alcance actual.`,
+                  `${selectedBrandsWithoutLinks} selected brands have no connections in the current scope.`
+                )}
           </div>
         )}
         {data?.meta?.empty_reason && (
@@ -878,18 +921,18 @@ export default function DemandNetworkPage() {
         )}
 
         {state === "loading" && viewMode !== "time" && (
-          <div className="h-[640px] animate-pulse border border-filete bg-humo" aria-label="Cargando la red" />
+          <div className="h-[640px] animate-pulse border border-filete bg-humo" aria-label={t("Cargando la red", "Loading the network")} />
         )}
 
         {state === "error" && (
           <div className="border border-terracota/40 bg-white p-6">
-            <p className="m-0 font-serif text-sm text-terracota">{error || "No se pudo cargar la red."}</p>
+            <p className="m-0 font-serif text-sm text-terracota" title={error ?? undefined}>{t("No se pudo cargar la red.", "Could not load the network.")}</p>
             <button
               className="mt-4 h-10 border border-borde bg-white px-4 text-sm font-medium text-marca hover:border-marca"
               type="button"
               onClick={() => setReloadTick((prev) => prev + 1)}
             >
-              Reintentar
+              {t("Reintentar", "Retry")}
             </button>
           </div>
         )}

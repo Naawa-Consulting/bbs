@@ -49,7 +49,8 @@ type ChipSelectProps<T extends string | number> = {
 // Estilo del sistema naawa: segmentos con filete, activo en Verde Marca, sin radios ni sombras.
 const groupLabelClass = "etiqueta";
 const groupBoxClass = "flex items-center divide-x divide-filete border border-borde bg-white";
-const chipBaseClass = "min-h-[32px] px-3 text-xs font-medium transition-colors";
+// 44 px, como el resto de controles del sistema.
+const chipBaseClass = "min-h-[44px] px-4 text-sm font-medium transition-colors";
 
 export function Toolbar({ children, className }: ToolbarProps) {
   return (
@@ -137,7 +138,7 @@ export function ChipSelect<T extends string | number>({
       </label>
       <select
         id={`chip-select-${label}`}
-        className="h-8 border border-borde bg-white px-2 text-xs text-tinta"
+        className="h-11 border border-borde bg-white px-3 text-sm text-tinta"
         value={String(value)}
         title={tooltip}
         aria-label={tooltip || label}

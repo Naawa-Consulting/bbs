@@ -10,6 +10,8 @@
 import { useEffect, useMemo, useState } from "react";
 
 import NetworkFigure, { METRIC_NOUN, METRIC_UNIT } from "./NetworkFigure";
+import { useLang } from "../../../lib/i18n";
+
 import type { DNMetric } from "./types";
 
 type YearSeries = Map<string, number>; // touchpoint label -> valor 0..1
@@ -29,6 +31,9 @@ type NetworkPayload = {
 };
 
 const COLORS = ["#2E7D55", "#9AAE45", "#B4693F"];
+// Texto en color de serie: tonos de texto de la marca (#9AAE45 no llega a 3:1 sobre blanco y #B4693F
+// es solo para marcas de gráfica).
+const TEXT_COLORS = ["#2E7D55", "#66752A", "#8F5334"];
 const CONTEXT = "#C8C8C2";
 const MINUS = "−";
 
@@ -74,6 +79,7 @@ export default function TimeView({
   metricMode: DNMetric;
   sourcePrefix: string;
 }) {
+  const { t } = useLang();
   const [byYear, setByYear] = useState<Map<string, YearSeries>>(new Map());
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -190,7 +196,9 @@ export default function TimeView({
   };
 
   const missing = axisYears.filter((y) => !model.withData.includes(y));
-  const source = `${sourcePrefix}${missing.length ? ` ${missing.join(", ")} sin datos de touchpoints.` : ""}`;
+  const source = `${sourcePrefix}${
+    missing.length ? t(` ${missing.join(", ")} sin datos de touchpoints.`, ` ${missing.join(", ")}: no touchpoint data.`) : ""
+  }`;
 
   // Etiquetas al final de cada serie, separadas al menos 15 px en vertical para que no se encimen.
   const endLabels = (() => {
@@ -210,33 +218,39 @@ export default function TimeView({
 
   return (
     <NetworkFigure
-      label={`Gráfica 1 · ${METRIC_UNIT[metricMode]} por touchpoint`}
-      title="Evolución de touchpoints"
-      note={`Tres touchpoints en color y dos de contexto en gris. Tramo punteado: años sin dato. Punto negro: el máximo de cada serie en color. Valor anual: promedio ponderado por base de las marcas medidas.`}
+      label={t(`Gráfica 1 · ${METRIC_UNIT.es[metricMode]} por touchpoint`, `Chart 1 · ${METRIC_UNIT.en[metricMode]} by touchpoint`)}
+      title={t("Evolución de touchpoints", "Touchpoint trends")}
+      note={t(
+        "Tres touchpoints en color y dos de contexto en gris. Tramo punteado: años sin dato. Punto negro: el valor más alto entre las series en color. Valor anual: promedio ponderado por base de las marcas medidas.",
+        "Three touchpoints in color and two for context in gray. Dashed segment: years without data. Black dot: the highest value across the colored series. Annual value: base-weighted average across measured brands."
+      )}
       source={source}
     >
       {loading ? (
-        <div className="h-[380px] animate-pulse bg-humo" aria-label="Cargando la evolución" />
+        <div className="h-[380px] animate-pulse bg-humo" aria-label={t("Cargando la evolución", "Loading trends")} />
       ) : failed || !model.withData.length ? (
-        <p className="font-serif text-sm text-gris">No hay datos por año para esta selección.</p>
+        <p className="font-serif text-sm text-gris">{t("No hay datos por año para esta selección.", "No yearly data for this selection.")}</p>
       ) : (
         <div className="flex flex-wrap items-stretch gap-8">
           <div className="min-w-0 flex-[999_1_560px]">
             <svg
               viewBox={`0 0 ${VB_W} ${VB_H}`}
               role="img"
-              aria-label={`${METRIC_NOUN[metricMode]} por año de ${colored.join(", ")}`}
+              aria-label={t(
+                `${METRIC_NOUN.es[metricMode]} por año de ${colored.join(", ")}`,
+                `${METRIC_NOUN.en[metricMode]} by year for ${colored.join(", ")}`
+              )}
               className="block h-auto w-full font-sans"
             >
               <g stroke="#F0F0EC" strokeWidth={1}>
-                {ticks.map((t) => (
-                  <line key={t} x1={X0} x2={X1} y1={yOf(t)} y2={yOf(t)} />
+                {ticks.map((tick) => (
+                  <line key={tick} x1={X0} x2={X1} y1={yOf(tick)} y2={yOf(tick)} />
                 ))}
               </g>
               <g fontSize={12} fill="#6E6E68" textAnchor="end">
-                {ticks.map((t) => (
-                  <text key={t} x={X0 - 10} y={yOf(t) + 4}>
-                    {Math.round(t * 1000) / 10}%
+                {ticks.map((tick) => (
+                  <text key={tick} x={X0 - 10} y={yOf(tick) + 4}>
+                    {Math.round(tick * 1000) / 10}%
                   </text>
                 ))}
               </g>
@@ -256,7 +270,6 @@ export default function TimeView({
               </g>
               {colored.map((name, ci) => {
                 const { points, segs } = segments(name);
-                const max = points.reduce((best, p) => (p.v > best.v ? p : best), points[0]);
                 return (
                   <g key={name}>
                     <g fill="none" strokeWidth={2.5} stroke={COLORS[ci]}>
@@ -269,10 +282,16 @@ export default function TimeView({
                         <circle key={p.y} cx={xOf(p.y)} cy={yOf(p.v)} r={4} />
                       ))}
                     </g>
-                    {max ? <circle cx={xOf(max.y)} cy={yOf(max.v)} r={5.5} fill="#222623" /> : null}
                   </g>
                 );
               })}
+              {/* Un solo dato resaltado por gráfica: el máximo entre las series en color. */}
+              {(() => {
+                const peak = colored
+                  .flatMap((name) => segments(name).points)
+                  .reduce<{ y: string; v: number } | null>((best, p) => (!best || p.v > best.v ? p : best), null);
+                return peak ? <circle cx={xOf(peak.y)} cy={yOf(peak.v)} r={5.5} fill="#222623" /> : null;
+              })()}
               {endLabels.map((item) => (
                 <text
                   key={`l-${item.name}`}
@@ -280,7 +299,7 @@ export default function TimeView({
                   y={item.y}
                   fontSize={item.context ? 12 : 13}
                   fontWeight={item.context ? 400 : 600}
-                  fill={item.context ? "#6E6E68" : COLORS[item.ci]}
+                  fill={item.context ? "#6E6E68" : TEXT_COLORS[item.ci]}
                 >
                   {item.name}
                   {item.context ? "" : ` ${(item.end.v * 100).toFixed(1)}%`}
@@ -291,7 +310,7 @@ export default function TimeView({
 
           <aside className="flex min-w-0 flex-[1_1_260px] flex-col gap-3 border-filete md:border-l md:pl-7">
             <span className="etiqueta text-[11px]">
-              Mayores cambios{model.prev && model.last ? ` · ${model.prev} → ${model.last}` : ""}
+              {t("Mayores cambios", "Biggest changes")}{model.prev && model.last ? ` · ${model.prev} → ${model.last}` : ""}
             </span>
             {model.changes.length ? (
               <div className="flex flex-col">
@@ -302,7 +321,7 @@ export default function TimeView({
                       key={change.name}
                       type="button"
                       aria-pressed={isColored}
-                      title={isColored ? "Quitar del gráfico" : "Mostrar en color"}
+                      title={isColored ? t("Quitar del gráfico", "Remove from chart") : t("Mostrar en color", "Show in color")}
                       onClick={() => togglePick(change.name)}
                       className="flex items-baseline justify-between gap-3 border-b border-filete py-3 text-left hover:bg-humo"
                     >
@@ -321,9 +340,9 @@ export default function TimeView({
                 })}
               </div>
             ) : (
-              <p className="font-serif text-sm text-gris">Hace falta más de un año con datos para comparar.</p>
+              <p className="font-serif text-sm text-gris">{t("Hace falta más de un año con datos para comparar.", "At least two years with data are needed to compare.")}</p>
             )}
-            <p className="m-0 font-serif text-[13px] text-gris">Clic en un touchpoint para pasarlo a color (hasta tres).</p>
+            <p className="m-0 font-serif text-[13px] text-gris">{t("Clic en un touchpoint para pasarlo a color (hasta tres).", "Click a touchpoint to show it in color (up to three).")}</p>
           </aside>
         </div>
       )}

@@ -5,20 +5,29 @@
 
 import type { ReactNode } from "react";
 
+import type { Lang } from "../../../lib/i18n-shared";
+
 import type { DNMetric } from "./types";
 
 // Consideración y compra por touchpoint son condicionales: de quienes recuerdan la marca en ese
 // touchpoint, qué % la considera o la compra (supabase/sql/038). No son % de la base total.
-export const METRIC_UNIT: Record<DNMetric, string> = {
-  recall: "recall, % de la base",
-  consideration: "consideración, % de quienes la recuerdan ahí",
-  purchase: "compra, % de quienes la recuerdan ahí",
+// Por idioma: `METRIC_UNIT[lang][metric]`.
+export const METRIC_UNIT: Record<Lang, Record<DNMetric, string>> = {
+  es: {
+    recall: "recall, % de la base",
+    consideration: "consideración, % de quienes la recuerdan ahí",
+    purchase: "compra, % de quienes la recuerdan ahí",
+  },
+  en: {
+    recall: "recall, % of base",
+    consideration: "consideration, % of those who recall it there",
+    purchase: "purchase, % of those who recall it there",
+  },
 };
 
-export const METRIC_NOUN: Record<DNMetric, string> = {
-  recall: "recall",
-  consideration: "consideración",
-  purchase: "compra",
+export const METRIC_NOUN: Record<Lang, Record<DNMetric, string>> = {
+  es: { recall: "recall", consideration: "consideración", purchase: "compra" },
+  en: { recall: "recall", consideration: "consideration", purchase: "purchase" },
 };
 
 export const SEQ = ["#E6EDE8", "#BACEBF", "#8FAF98", "#5E7A69", "#455F51"];
@@ -92,7 +101,7 @@ export function Segmented<T extends string | number>({
             type="button"
             aria-pressed={option.value === value}
             onClick={() => onChange(option.value)}
-            className={`min-h-[36px] px-3 text-sm font-medium transition-colors ${
+            className={`min-h-[44px] px-4 text-sm font-medium transition-colors ${
               option.value === value ? "bg-marca text-white" : "bg-white text-tinta hover:bg-niebla"
             }`}
           >

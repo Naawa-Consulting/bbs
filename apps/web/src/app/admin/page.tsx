@@ -10,6 +10,7 @@ import {
   patchAdminUserRoleDetailed,
 } from "../../lib/api";
 import type { AdminUserItem, BbsRole, UserAccessPayload } from "../../lib/types";
+import { pick, useLang, type Lang } from "../../lib/i18n";
 
 type AuthzMe = {
   role: BbsRole;
@@ -18,15 +19,17 @@ type AuthzMe = {
 
 const ROLE_OPTIONS: BbsRole[] = ["owner", "admin", "analyst", "viewer"];
 const MARKET_SCOPE_TYPES = ["market_sector", "market_subsector", "market_category"] as const;
-const MARKET_SCOPE_LABELS: Record<(typeof MARKET_SCOPE_TYPES)[number], string> = {
-  market_sector: "Macrosector",
-  market_subsector: "Segmento",
-  market_category: "Categoría Comercial",
+const MARKET_SCOPE_LABELS: Record<(typeof MARKET_SCOPE_TYPES)[number], { es: string; en: string }> = {
+  market_sector: { es: "Macrosector", en: "Macrosector" },
+  market_subsector: { es: "Segmento", en: "Segment" },
+  market_category: { es: "Categoría comercial", en: "Commercial category" },
 };
 
-function roleLabel(role: BbsRole) {
-  if (role === "admin") return "administrator";
-  return role;
+function roleLabel(role: BbsRole, lang: Lang) {
+  if (role === "owner") return pick(lang, "propietario", "owner");
+  if (role === "admin") return pick(lang, "administrador", "administrator");
+  if (role === "analyst") return pick(lang, "analista", "analyst");
+  return pick(lang, "lector", "viewer");
 }
 
 function toggleValue(values: string[], value: string) {
@@ -35,6 +38,7 @@ function toggleValue(values: string[], value: string) {
 }
 
 export default function AdminUsersPage() {
+  const { t, lang } = useLang();
   const [authz, setAuthz] = useState<AuthzMe | null>(null);
   const [users, setUsers] = useState<AdminUserItem[]>([]);
   const [selectedUserId, setSelectedUserId] = useState<string>("");
@@ -75,7 +79,7 @@ export default function AdminUsersPage() {
     setError(null);
     const result = await getAdminUsersDetailed();
     if (!result.ok || !result.data || typeof result.data !== "object") {
-      setError("No se pudieron cargar los usuarios.");
+      setError(t("No se pudieron cargar los usuarios.", "Could not load users."));
       setLoadingUsers(false);
       return;
     }
@@ -95,7 +99,7 @@ export default function AdminUsersPage() {
     setError(null);
     const result = await getAdminUserAccessDetailed(userId);
     if (!result.ok || !result.data || typeof result.data !== "object") {
-      setError("No se pudieron cargar los accesos del usuario.");
+      setError(t("No se pudieron cargar los accesos del usuario.", "Could not load the user's access."));
       setLoadingAccess(false);
       return;
     }
@@ -117,15 +121,15 @@ export default function AdminUsersPage() {
   }, [selectedUserId]);
 
   if (!authz) {
-    return <main className="py-8 text-sm text-slate">Loading...</main>;
+    return <main className="py-8 text-sm text-gris">{t("Cargando…", "Loading...")}</main>;
   }
 
   if (!authz.is_admin_module_allowed) {
     return (
       <main className="py-8">
-        <div className="main-surface rounded-3xl p-6">
-          <h1 className="text-xl font-semibold">Admin</h1>
-          <p className="mt-2 text-sm text-slate">No tienes permisos para gestionar usuarios.</p>
+        <div className="main-surface p-6">
+          <h1 className="m-0 text-[40px] font-semibold leading-[1.1] tracking-[-0.02em]">Admin</h1>
+          <p className="mt-2 text-sm text-gris">{t("No tienes permisos para gestionar usuarios.", "You do not have permission to manage users.")}</p>
         </div>
       </main>
     );
@@ -144,31 +148,34 @@ export default function AdminUsersPage() {
       }
     }
     if (result.error) parts.push(result.error);
-    return parts.join(" ") || "Unexpected error";
+    return parts.join(" ") || t("Error inesperado", "Unexpected error");
   };
 
   return (
-    <main className="py-6 space-y-6">
-      <section className="main-surface rounded-3xl p-6">
-        <h1 className="text-2xl font-semibold">Admin · User Management</h1>
-        <p className="mt-2 text-sm text-slate">
-          Alta de usuarios, asignación de rol y control de visibilidad por sector/subsector/categoría.
+    <main className="space-y-8">
+      <section className="flex flex-col gap-3.5">
+        <h1 className="m-0 text-[40px] font-semibold leading-[1.1] tracking-[-0.02em]">Admin</h1>
+        <p className="m-0 max-w-[760px] font-serif text-[17px] leading-relaxed text-prosa">
+          {t(
+            "Alta de usuarios, asignación de rol y control de visibilidad por sector/subsector/categoría.",
+            "Add users, assign roles and control visibility by sector/subsector/category."
+          )}
         </p>
-        {message && <p className="mt-3 text-sm text-emerald-700">{message}</p>}
-        {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+        {message && <p className="m-0 text-sm text-marca">{message}</p>}
+        {error && <p className="m-0 text-sm text-terracota">{error}</p>}
       </section>
 
       <section className="grid gap-6 lg:grid-cols-[1.2fr_1.8fr]">
-        <div className="main-surface rounded-3xl p-6 space-y-4">
+        <div className="main-surface p-6 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold">Usuarios</h2>
+            <h2 className="m-0 text-[28px] font-medium leading-tight tracking-[-0.01em]">{t("Usuarios", "Users")}</h2>
             <button
               type="button"
-              className="rounded-full border border-ink/10 px-4 py-1.5 text-xs font-medium"
+              className="h-11 border border-borde bg-white px-4 text-sm font-medium text-marca hover:border-marca disabled:opacity-60"
               onClick={() => void loadUsers()}
               disabled={loadingUsers}
             >
-              Refresh
+              {t("Actualizar", "Refresh")}
             </button>
           </div>
 
@@ -178,44 +185,44 @@ export default function AdminUsersPage() {
                 key={user.id}
                 type="button"
                 onClick={() => setSelectedUserId(user.id)}
-                className={`w-full rounded-2xl border px-3 py-2 text-left text-sm ${
+                className={`w-full border px-3 py-2 text-left text-sm ${
                   selectedUserId === user.id
-                    ? "border-emerald-400 bg-emerald-50"
-                    : "border-ink/10 bg-white hover:bg-slate-50"
+                    ? "border-marca bg-niebla"
+                    : "border-filete bg-white hover:bg-humo"
                 }`}
               >
-                <p className="font-medium text-ink">{user.email || user.id}</p>
-              <p className="text-xs text-slate">
-                  Role: {roleLabel(user.role)} {user.disabled ? "· Disabled" : "· Enabled"} · Scopes: MS:{user.scope_counts.market_sector} SEG:
+                <p className="m-0 font-medium text-tinta">{user.email || user.id}</p>
+              <p className="m-0 text-xs text-gris">
+                  {t("Rol", "Role")}: {roleLabel(user.role, lang)} {user.disabled ? t("· Deshabilitado", "· Disabled") : t("· Habilitado", "· Enabled")} · {t("Alcances", "Scopes")}: MS:{user.scope_counts.market_sector} SEG:
                   {user.scope_counts.market_subsector} CAT:{user.scope_counts.market_category}
                 </p>
               </button>
             ))}
-            {!users.length && <p className="text-xs text-slate">No users found.</p>}
+            {!users.length && <p className="m-0 font-serif text-sm text-gris">{t("No se encontraron usuarios.", "No users found.")}</p>}
           </div>
 
-          <div className="rounded-2xl border border-ink/10 bg-white p-3 space-y-3">
-            <p className="text-sm font-semibold">Alta de usuario</p>
+          <div className="border border-filete bg-white p-3 space-y-3">
+            <h3 className="m-0 text-xl font-medium">{t("Alta de usuario", "Add user")}</h3>
             <input
-              className="w-full rounded-xl border border-ink/10 px-3 py-2 text-sm"
-              placeholder="email@dominio.com"
+              className="h-11 w-full border border-borde bg-white px-3 text-sm outline-none focus-visible:border-marca"
+              placeholder={t("email@dominio.com", "email@domain.com")}
               value={newEmail}
               onChange={(event) => setNewEmail(event.target.value)}
             />
             <select
-              className="w-full rounded-xl border border-ink/10 px-3 py-2 text-sm"
+              className="h-11 w-full border border-borde bg-white px-3 text-sm outline-none focus-visible:border-marca"
               value={newRole}
               onChange={(event) => setNewRole(event.target.value as BbsRole)}
             >
               {ROLE_OPTIONS.map((role) => (
                 <option key={role} value={role}>
-                  {roleLabel(role)}
+                  {roleLabel(role, lang)}
                 </option>
               ))}
             </select>
             <button
               type="button"
-              className="rounded-full bg-emerald-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-60"
+              className="h-11 bg-marca px-[18px] text-sm font-medium text-white hover:bg-tinta disabled:opacity-60"
               disabled={saving || !newEmail.trim()}
               onClick={async () => {
                 setSaving(true);
@@ -223,7 +230,7 @@ export default function AdminUsersPage() {
                 setError(null);
                 const result = await createAdminUserDetailed({ email: newEmail.trim(), role: newRole });
                 if (!result.ok) {
-                  setError(`No se pudo crear el usuario. ${extractError(result)}`);
+                  setError(`${t("No se pudo crear el usuario.", "Could not create the user.")} ${extractError(result)}`);
                   setSaving(false);
                   return;
                 }
@@ -231,13 +238,16 @@ export default function AdminUsersPage() {
                   invite?: { sent?: boolean; manual_link?: string | null; error?: unknown };
                 };
                 if (data.invite?.sent) {
-                  setMessage("Usuario creado y correo de invitación enviado.");
+                  setMessage(t("Usuario creado y correo de invitación enviado.", "User created and invitation email sent."));
                 } else if (typeof data.invite?.manual_link === "string" && data.invite.manual_link.trim()) {
                   setMessage(
-                    `Usuario creado. No se pudo enviar email automático; usa este link manual: ${data.invite.manual_link}`
+                    t(
+                      `Usuario creado. No se pudo enviar el correo automático; usa este link manual: ${data.invite.manual_link}`,
+                      `User created. The automatic email could not be sent; use this manual link: ${data.invite.manual_link}`
+                    )
                   );
                 } else {
-                  setMessage("Usuario creado. No se pudo enviar email automático.");
+                  setMessage(t("Usuario creado. No se pudo enviar el correo automático.", "User created. The automatic email could not be sent."));
                 }
                 setNewEmail("");
                 setNewRole("viewer");
@@ -245,31 +255,31 @@ export default function AdminUsersPage() {
                 setSaving(false);
               }}
             >
-              Create user
+              {t("Crear usuario", "Create user")}
             </button>
           </div>
         </div>
 
-        <div className="main-surface rounded-3xl p-6 space-y-4">
-          <h2 className="text-lg font-semibold">Detalle y Accesos</h2>
-          {!selectedUser && <p className="text-sm text-slate">Selecciona un usuario para editar.</p>}
+        <div className="main-surface p-6 space-y-4">
+          <h2 className="m-0 text-[28px] font-medium leading-tight tracking-[-0.01em]">{t("Detalle y accesos", "Details and access")}</h2>
+          {!selectedUser && <p className="m-0 font-serif text-sm text-gris">{t("Selecciona un usuario para editar.", "Select a user to edit.")}</p>}
 
           {selectedUser && (
             <>
-              <div className="rounded-2xl border border-ink/10 bg-white p-4 space-y-3">
+              <div className="border border-filete bg-white p-4 space-y-3">
                 <p className="text-sm">
-                  <span className="font-semibold">Email:</span> {selectedUser.email || selectedUser.id}
+                  <span className="font-semibold">{t("Correo", "Email")}:</span> {selectedUser.email || selectedUser.id}
                 </p>
-                <p className="text-xs text-slate">
-                  Created: {selectedUser.created_at || "-"} · Last sign in: {selectedUser.last_sign_in_at || "-"}
+                <p className="m-0 text-xs text-gris">
+                  {t("Creado", "Created")}: {selectedUser.created_at || "-"} · {t("Último acceso", "Last sign in")}: {selectedUser.last_sign_in_at || "-"}
                 </p>
-                <p className="text-xs text-slate">
-                  Estado: {selectedUser.disabled ? "Deshabilitado" : "Habilitado"}
+                <p className="m-0 text-xs text-gris">
+                  {t("Estado", "Status")}: {selectedUser.disabled ? t("Deshabilitado", "Disabled") : t("Habilitado", "Enabled")}
                 </p>
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium">Role</span>
+                  <span className="text-sm font-medium">{t("Rol", "Role")}</span>
                   <select
-                    className="rounded-xl border border-ink/10 px-3 py-2 text-sm"
+                    className="h-11 border border-borde bg-white px-3 text-sm outline-none focus-visible:border-marca"
                     value={selectedUserRole}
                     onChange={async (event) => {
                       const role = event.target.value as BbsRole;
@@ -277,18 +287,18 @@ export default function AdminUsersPage() {
                       setError(null);
                       const result = await patchAdminUserRoleDetailed(selectedUser.id, { role });
                       if (!result.ok) {
-                        setError(`No se pudo actualizar el rol. ${extractError(result)}`);
+                        setError(`${t("No se pudo actualizar el rol.", "Could not update the role.")} ${extractError(result)}`);
                         setSaving(false);
                         return;
                       }
-                      setMessage("Rol actualizado.");
+                      setMessage(t("Rol actualizado.", "Role updated."));
                       await loadUsers();
                       setSaving(false);
                     }}
                   >
                     {ROLE_OPTIONS.map((role) => (
                       <option key={role} value={role}>
-                        {roleLabel(role)}
+                        {roleLabel(role, lang)}
                       </option>
                     ))}
                   </select>
@@ -296,7 +306,7 @@ export default function AdminUsersPage() {
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button
                     type="button"
-                    className="rounded-full border border-ink/10 px-3 py-1.5 text-xs font-medium"
+                    className="h-11 border border-borde bg-white px-4 text-sm font-medium text-marca hover:border-marca disabled:opacity-60"
                     disabled={saving}
                     onClick={async () => {
                       setSaving(true);
@@ -305,53 +315,56 @@ export default function AdminUsersPage() {
                         disabled: !Boolean(selectedUser.disabled),
                       });
                       if (!result.ok) {
-                        setError(`No se pudo actualizar el estado del usuario. ${extractError(result)}`);
+                        setError(`${t("No se pudo actualizar el estado del usuario.", "Could not update the user's status.")} ${extractError(result)}`);
                         setSaving(false);
                         return;
                       }
                       setMessage(
                         !Boolean(selectedUser.disabled)
-                          ? "Usuario deshabilitado."
-                          : "Usuario habilitado."
+                          ? t("Usuario deshabilitado.", "User disabled.")
+                          : t("Usuario habilitado.", "User enabled.")
                       );
                       await loadUsers();
                       setSaving(false);
                     }}
                   >
-                    {selectedUser.disabled ? "Enable user" : "Disable user"}
+                    {selectedUser.disabled ? t("Habilitar usuario", "Enable user") : t("Deshabilitar usuario", "Disable user")}
                   </button>
                   <button
                     type="button"
-                    className="rounded-full border border-red-300 px-3 py-1.5 text-xs font-medium text-red-700"
+                    className="h-11 border border-borde bg-white px-4 text-sm font-medium text-terracota hover:border-terracota disabled:opacity-60"
                     disabled={saving}
                     onClick={async () => {
                       const confirmed = window.confirm(
-                        "¿Eliminar este usuario? Esta acción borra accesos/roles y no se puede deshacer."
+                        t(
+                          "¿Eliminar este usuario? Esta acción borra accesos/roles y no se puede deshacer.",
+                          "Delete this user? This removes access/roles and cannot be undone."
+                        )
                       );
                       if (!confirmed) return;
                       setSaving(true);
                       setError(null);
                       const result = await deleteAdminUserDetailed(selectedUser.id);
                       if (!result.ok) {
-                        setError(`No se pudo eliminar el usuario. ${extractError(result)}`);
+                        setError(`${t("No se pudo eliminar el usuario.", "Could not delete the user.")} ${extractError(result)}`);
                         setSaving(false);
                         return;
                       }
-                      setMessage("Usuario eliminado.");
+                      setMessage(t("Usuario eliminado.", "User deleted."));
                       setSelectedUserId("");
                       setAccess(null);
                       await loadUsers();
                       setSaving(false);
                     }}
                   >
-                    Delete user
+                    {t("Eliminar usuario", "Delete user")}
                   </button>
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-ink/10 bg-white p-4 space-y-3">
-                <p className="text-sm font-semibold">Permisos adicionales (Viewer)</p>
-                {loadingAccess && <p className="text-xs text-slate">Loading access...</p>}
+              <div className="border border-filete bg-white p-4 space-y-3">
+                <h3 className="m-0 text-xl font-medium">{t("Permisos adicionales (lector)", "Additional permissions (Viewer)")}</h3>
+                {loadingAccess && <p className="m-0 text-xs text-gris">{t("Cargando accesos…", "Loading access...")}</p>}
                 {access && (
                   <>
                     <label className="flex items-center gap-2 text-sm">
@@ -366,16 +379,16 @@ export default function AdminUsersPage() {
                           )
                         }
                       />
-                      Enable Brands (brands.toggle)
+                      {t("Habilitar marcas (brands.toggle)", "Enable Brands (brands.toggle)")}
                     </label>
 
                     <div className="grid gap-4 md:grid-cols-3">
                       {MARKET_SCOPE_TYPES.map((scopeType) => (
                         <div key={scopeType} className="space-y-2">
-                          <p className="text-xs font-semibold uppercase tracking-wide text-slate">
-                            {MARKET_SCOPE_LABELS[scopeType]}
+                          <p className="etiqueta m-0">
+                            {MARKET_SCOPE_LABELS[scopeType][lang]}
                           </p>
-                          <div className="max-h-48 overflow-auto space-y-1 rounded-xl border border-ink/10 p-2">
+                          <div className="max-h-48 overflow-auto space-y-1 border border-filete p-2">
                             {access.available[scopeType].map((value) => (
                               <label key={`${scopeType}-${value}`} className="flex items-center gap-2 text-xs">
                                 <input
@@ -405,7 +418,7 @@ export default function AdminUsersPage() {
 
                     <button
                       type="button"
-                      className="rounded-full bg-emerald-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-60"
+                      className="h-11 bg-marca px-[18px] text-sm font-medium text-white hover:bg-tinta disabled:opacity-60"
                       disabled={saving}
                       onClick={async () => {
                         if (!access) return;
@@ -416,17 +429,17 @@ export default function AdminUsersPage() {
                           scopes: access.scopes,
                         });
                         if (!result.ok) {
-                          setError(`No se pudieron guardar los accesos. ${extractError(result)}`);
+                          setError(`${t("No se pudieron guardar los accesos.", "Could not save access.")} ${extractError(result)}`);
                           setSaving(false);
                           return;
                         }
-                        setMessage("Accesos guardados correctamente.");
+                        setMessage(t("Accesos guardados correctamente.", "Access saved."));
                         await loadUsers();
                         await loadAccess(selectedUser.id);
                         setSaving(false);
                       }}
                     >
-                      Save access
+                      {t("Guardar accesos", "Save access")}
                     </button>
                   </>
                 )}

@@ -365,37 +365,37 @@ export default function DataOpsPanel({ canMutate, role, selectedStudyId }: DataO
   }
 
   return (
-    <section className="main-surface rounded-3xl p-6 space-y-5">
+    <section className="main-surface p-6 space-y-5">
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="text-xl font-semibold">Data Operations (Local-First)</h3>
+          <h3 className="m-0 text-2xl font-medium leading-tight tracking-[-0.01em]">Data Operations (Local-First)</h3>
           <p className="text-xs text-slate">Run ingestion/mapping locally, then push snapshots to Supabase manually.</p>
         </div>
         <button
           type="button"
           onClick={loadData}
-          className="rounded-full border border-ink/10 px-3 py-1.5 text-xs font-medium"
+          className="border border-borde px-3 py-1.5 text-xs font-medium"
           disabled={loading}
         >
           {loading ? "Refreshing..." : "Refresh"}
         </button>
       </div>
 
-      <div className="rounded-2xl border border-ink/10 bg-white p-4 space-y-3">
+      <div className="border border-filete bg-white p-4 space-y-3">
         <p className="text-xs font-medium text-slate">Selected Study Status</p>
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="rounded-full border border-ink/10 px-3 py-1">Study: {selectedStudyId || "-"}</span>
-          <span className="rounded-full border border-ink/10 px-3 py-1">Local Ready: {selectedStudy?.local_ready ? "yes" : "no"}</span>
-          <span className="rounded-full border border-ink/10 px-3 py-1">Mapped: {selectedStudy?.mapped ? "yes" : "no"}</span>
-          <span className="rounded-full border border-ink/10 px-3 py-1">Curated: {selectedStudy?.curated_ready ? "yes" : "no"}</span>
-          <span className="rounded-full border border-ink/10 px-3 py-1">Published to Supabase: {selectedStudy?.published_to_supabase ? "yes" : "no"}</span>
+          <span className="border border-filete px-3 py-1">Study: {selectedStudyId || "-"}</span>
+          <span className="border border-filete px-3 py-1">Local Ready: {selectedStudy?.local_ready ? "yes" : "no"}</span>
+          <span className="border border-filete px-3 py-1">Mapped: {selectedStudy?.mapped ? "yes" : "no"}</span>
+          <span className="border border-filete px-3 py-1">Curated: {selectedStudy?.curated_ready ? "yes" : "no"}</span>
+          <span className="border border-filete px-3 py-1">Published to Supabase: {selectedStudy?.published_to_supabase ? "yes" : "no"}</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={pushStudyToSupabase}
             disabled={!selectedStudyId || !canPublishToSupabase || pushBusy}
-            className="rounded-full bg-emerald-600 px-4 py-2 text-xs font-medium text-white disabled:opacity-60"
+            className="bg-emerald-600 px-4 py-2 text-xs font-medium text-white disabled:opacity-60"
           >
             {pushBusy ? "Pushing..." : "Push to Supabase"}
           </button>
@@ -403,17 +403,17 @@ export default function DataOpsPanel({ canMutate, role, selectedStudyId }: DataO
             type="button"
             onClick={deleteStudy}
             disabled={!selectedStudyId || !canPublishToSupabase || deleteBusy}
-            className="rounded-full border border-rose-300 px-4 py-2 text-xs font-medium text-rose-700 disabled:opacity-60"
+            className="border border-terracota/40 px-4 py-2 text-xs font-medium text-terracota disabled:opacity-60"
           >
             {deleteBusy ? "Deleting..." : "Delete Study"}
           </button>
           {!canPublishToSupabase ? (
-            <p className="text-xs text-amber-700">Only owner/admin can push or delete.</p>
+            <p className="text-xs text-terracota-grafica">Only owner/admin can push or delete.</p>
           ) : null}
         </div>
       </div>
 
-      <div className="rounded-2xl border border-ink/10 bg-white p-4 space-y-3">
+      <div className="border border-filete bg-white p-4 space-y-3">
         <p className="text-xs font-medium text-slate">Upload SAV</p>
         <div className="flex flex-wrap items-center gap-2">
           <input
@@ -427,31 +427,31 @@ export default function DataOpsPanel({ canMutate, role, selectedStudyId }: DataO
             type="button"
             onClick={handleUpload}
             disabled={!canMutate || uploading || !selectedFile}
-            className="rounded-full bg-emerald-600 px-4 py-2 text-xs font-medium text-white disabled:opacity-60"
+            className="bg-emerald-600 px-4 py-2 text-xs font-medium text-white disabled:opacity-60"
           >
             {uploading ? "Uploading..." : "Upload"}
           </button>
         </div>
-        {!canMutate ? <p className="text-xs text-amber-700">Read-only mode: your role cannot mutate data.</p> : null}
+        {!canMutate ? <p className="text-xs text-terracota-grafica">Read-only mode: your role cannot mutate data.</p> : null}
         {selectedFile ? (
           <p className="text-xs text-slate">
             Selected: <span className="font-medium text-ink">{selectedFile.name}</span> ({formatBytes(selectedFile.size)})
           </p>
         ) : null}
         {message ? <p className="text-xs text-emerald-700">{message}</p> : null}
-        {error ? <p className="text-xs text-rose-600">{error}</p> : null}
+        {error ? <p className="text-xs text-terracota">{error}</p> : null}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-2xl border border-ink/10 bg-white p-4">
-          <h4 className="text-sm font-semibold">Recent Files</h4>
+        <div className="border border-filete bg-white p-4">
+          <h4 className="etiqueta m-0 text-[11px]">Recent Files</h4>
           <div className="mt-3 max-h-64 overflow-auto text-xs">
             {files.length === 0 ? (
               <p className="text-slate">No files yet.</p>
             ) : (
               <table className="w-full border-collapse">
                 <thead>
-                  <tr className="border-b border-ink/10 text-left text-slate">
+                  <tr className="border-b border-filete text-left text-slate">
                     <th className="py-1 pr-2">Filename</th>
                     <th className="py-1 pr-2">Size</th>
                     <th className="py-1 pr-2">Status</th>
@@ -460,7 +460,7 @@ export default function DataOpsPanel({ canMutate, role, selectedStudyId }: DataO
                 </thead>
                 <tbody>
                   {files.map((row) => (
-                    <tr key={row.id} className="border-b border-ink/5">
+                    <tr key={row.id} className="border-b border-filete">
                       <td className="py-1 pr-2">{row.filename}</td>
                       <td className="py-1 pr-2">{formatBytes(row.size_bytes)}</td>
                       <td className="py-1 pr-2">{row.status}</td>
@@ -473,15 +473,15 @@ export default function DataOpsPanel({ canMutate, role, selectedStudyId }: DataO
           </div>
         </div>
 
-        <div className="rounded-2xl border border-ink/10 bg-white p-4">
-          <h4 className="text-sm font-semibold">Recent Jobs</h4>
+        <div className="border border-filete bg-white p-4">
+          <h4 className="etiqueta m-0 text-[11px]">Recent Jobs</h4>
           <div className="mt-3 max-h-64 overflow-auto text-xs">
             {jobs.length === 0 ? (
               <p className="text-slate">No jobs yet.</p>
             ) : (
               <table className="w-full border-collapse">
                 <thead>
-                  <tr className="border-b border-ink/10 text-left text-slate">
+                  <tr className="border-b border-filete text-left text-slate">
                     <th className="py-1 pr-2">Status</th>
                     <th className="py-1 pr-2">Operation</th>
                     <th className="py-1 pr-2">Created</th>
@@ -494,7 +494,7 @@ export default function DataOpsPanel({ canMutate, role, selectedStudyId }: DataO
                     const canRun = canMutate && (row.status === "pending" || row.status === "error");
                     const isBusy = busyJobs.has(row.id);
                     return (
-                      <tr key={row.id} className="border-b border-ink/5">
+                      <tr key={row.id} className="border-b border-filete">
                         <td className="py-1 pr-2">{row.status}</td>
                         <td className="py-1 pr-2">{row.operation}</td>
                         <td className="py-1 pr-2">{new Date(row.created_at).toLocaleString()}</td>
@@ -505,7 +505,7 @@ export default function DataOpsPanel({ canMutate, role, selectedStudyId }: DataO
                               type="button"
                               onClick={() => runJob(row.id)}
                               disabled={isBusy}
-                              className="rounded-full border border-ink/10 px-3 py-1 text-[11px] font-medium"
+                              className="border border-filete px-3 py-1 text-[11px] font-medium"
                             >
                               {isBusy ? "Running..." : "Run"}
                             </button>
@@ -523,8 +523,8 @@ export default function DataOpsPanel({ canMutate, role, selectedStudyId }: DataO
         </div>
       </div>
 
-      <div className="rounded-2xl border border-ink/10 bg-white p-4 space-y-3">
-        <h4 className="text-sm font-semibold">Create Data Version</h4>
+      <div className="border border-filete bg-white p-4 space-y-3">
+        <h4 className="etiqueta m-0 text-[11px]">Create Data Version</h4>
         <div className="grid gap-3 md:grid-cols-3">
           <div>
             <p className="text-xs text-slate">Source Job (success)</p>
@@ -532,7 +532,7 @@ export default function DataOpsPanel({ canMutate, role, selectedStudyId }: DataO
               value={versionJobId}
               onChange={(event) => setVersionJobId(event.target.value)}
               disabled={!canMutate || creatingVersion}
-              className="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2 text-xs"
+              className="mt-1 w-full border border-filete px-3 py-2 text-xs"
             >
               <option value="">No source job</option>
               {successfulJobs.map((job) => (
@@ -549,7 +549,7 @@ export default function DataOpsPanel({ canMutate, role, selectedStudyId }: DataO
               onChange={(event) => setVersionLabel(event.target.value)}
               disabled={!canMutate || creatingVersion}
               placeholder="v2026.03.23"
-              className="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2 text-xs"
+              className="mt-1 w-full border border-filete px-3 py-2 text-xs"
             />
           </div>
           <div>
@@ -559,7 +559,7 @@ export default function DataOpsPanel({ canMutate, role, selectedStudyId }: DataO
               onChange={(event) => setVersionNotes(event.target.value)}
               disabled={!canMutate || creatingVersion}
               placeholder="Optional"
-              className="mt-1 w-full rounded-xl border border-ink/10 px-3 py-2 text-xs"
+              className="mt-1 w-full border border-filete px-3 py-2 text-xs"
             />
           </div>
         </div>
@@ -567,21 +567,21 @@ export default function DataOpsPanel({ canMutate, role, selectedStudyId }: DataO
           type="button"
           onClick={createVersion}
           disabled={!canMutate || creatingVersion}
-          className="rounded-full bg-emerald-600 px-4 py-2 text-xs font-medium text-white disabled:opacity-60"
+          className="bg-emerald-600 px-4 py-2 text-xs font-medium text-white disabled:opacity-60"
         >
           {creatingVersion ? "Creating..." : "Create Draft Version"}
         </button>
       </div>
 
-      <div className="rounded-2xl border border-ink/10 bg-white p-4">
-        <h4 className="text-sm font-semibold">Data Versions</h4>
+      <div className="border border-filete bg-white p-4">
+        <h4 className="etiqueta m-0 text-[11px]">Data Versions</h4>
         <div className="mt-3 max-h-64 overflow-auto text-xs">
           {versions.length === 0 ? (
             <p className="text-slate">No versions yet.</p>
           ) : (
             <table className="w-full border-collapse">
               <thead>
-                <tr className="border-b border-ink/10 text-left text-slate">
+                <tr className="border-b border-filete text-left text-slate">
                   <th className="py-1 pr-2">Label</th>
                   <th className="py-1 pr-2">Status</th>
                   <th className="py-1 pr-2">Source Job</th>
@@ -595,7 +595,7 @@ export default function DataOpsPanel({ canMutate, role, selectedStudyId }: DataO
                   const isBusy = busyVersions.has(row.id);
                   const canPublish = canMutate && row.status !== "published";
                   return (
-                    <tr key={row.id} className="border-b border-ink/5">
+                    <tr key={row.id} className="border-b border-filete">
                       <td className="py-1 pr-2">{row.label}</td>
                       <td className="py-1 pr-2">{row.status}</td>
                       <td className="py-1 pr-2">{row.source_job_id ? row.source_job_id.slice(0, 8) : "-"}</td>
@@ -607,7 +607,7 @@ export default function DataOpsPanel({ canMutate, role, selectedStudyId }: DataO
                             type="button"
                             onClick={() => publishVersion(row.id)}
                             disabled={isBusy}
-                            className="rounded-full border border-ink/10 px-3 py-1 text-[11px] font-medium"
+                            className="border border-filete px-3 py-1 text-[11px] font-medium"
                           >
                             {isBusy ? "Publishing..." : "Publish"}
                           </button>
@@ -624,15 +624,15 @@ export default function DataOpsPanel({ canMutate, role, selectedStudyId }: DataO
         </div>
       </div>
 
-      <div className="rounded-2xl border border-ink/10 bg-white p-4">
-        <h4 className="text-sm font-semibold">Publish History</h4>
+      <div className="border border-filete bg-white p-4">
+        <h4 className="etiqueta m-0 text-[11px]">Publish History</h4>
         <div className="mt-3 max-h-64 overflow-auto text-xs">
           {publishHistory.length === 0 ? (
             <p className="text-slate">No push history yet.</p>
           ) : (
             <table className="w-full border-collapse">
               <thead>
-                <tr className="border-b border-ink/10 text-left text-slate">
+                <tr className="border-b border-filete text-left text-slate">
                   <th className="py-1 pr-2">Status</th>
                   <th className="py-1 pr-2">Studies</th>
                   <th className="py-1 pr-2">Rows</th>
@@ -642,7 +642,7 @@ export default function DataOpsPanel({ canMutate, role, selectedStudyId }: DataO
               </thead>
               <tbody>
                 {publishHistory.map((row) => (
-                  <tr key={row.id} className="border-b border-ink/5">
+                  <tr key={row.id} className="border-b border-filete">
                     <td className="py-1 pr-2">{row.status}</td>
                     <td className="py-1 pr-2">{Array.isArray(row.payload?.study_ids) ? row.payload?.study_ids.join(", ") : "-"}</td>
                     <td className="py-1 pr-2">

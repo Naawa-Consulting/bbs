@@ -1,20 +1,21 @@
+import type { Lang } from "../../../lib/i18n-shared";
 import type { JourneyStage } from "./journeySchema";
 
-/** Nombre en español de cada etapa, como se muestra en la UI. */
-export const STAGE_NAME_ES: Record<JourneyStage, string> = {
-  "Brand Awareness": "Awareness",
-  "Ad Awareness": "Ad Awareness",
-  "Brand Consideration": "Consideración",
-  "Brand Purchase": "Compra",
-  "Brand Satisfaction": "Satisfacción",
-  "Brand Recommendation": "Recomendación",
+/** Nombre de cada etapa en cada idioma, como se muestra en la UI. */
+export const STAGE_NAMES: Record<JourneyStage, { es: string; en: string }> = {
+  "Brand Awareness": { es: "Awareness", en: "Awareness" },
+  "Ad Awareness": { es: "Ad Awareness", en: "Ad Awareness" },
+  "Brand Consideration": { es: "Consideración", en: "Consideration" },
+  "Brand Purchase": { es: "Compra", en: "Purchase" },
+  "Brand Satisfaction": { es: "Satisfacción", en: "Satisfaction" },
+  "Brand Recommendation": { es: "Recomendación", en: "Recommendation" },
 };
 
-export const stageNameEs = (stage: JourneyStage | string | null | undefined) =>
-  stage ? STAGE_NAME_ES[stage as JourneyStage] ?? String(stage) : "";
+export const stageName = (stage: JourneyStage | string | null | undefined, lang: Lang) =>
+  stage ? STAGE_NAMES[stage as JourneyStage]?.[lang] ?? String(stage) : "";
 
-export const linkNameEs = (from: JourneyStage | string, to: JourneyStage | string) =>
-  `${stageNameEs(from)} → ${stageNameEs(to)}`;
+export const linkName = (from: JourneyStage | string, to: JourneyStage | string, lang: Lang) =>
+  `${stageName(from, lang)} → ${stageName(to, lang)}`;
 
 const MINUS = "−";
 

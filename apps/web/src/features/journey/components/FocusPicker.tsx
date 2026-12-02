@@ -7,6 +7,8 @@
 import { useMemo, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
 
+import { useLang } from "../../../lib/i18n";
+
 export type FocusPickerOption = {
   key: string;
   name: string;
@@ -39,6 +41,7 @@ export default function FocusPicker({
   emptyLabel = "—",
   emphasis = false,
 }: FocusPickerProps) {
+  const { t } = useLang();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const selected = options.find((option) => option.key === value) ?? null;
@@ -75,7 +78,7 @@ export default function FocusPicker({
           aria-label={`${label}: ${selected?.name ?? emptyLabel}`}
           className={`flex min-w-[150px] max-w-[240px] flex-col gap-0.5 px-3 py-1.5 text-left transition-colors ${
             emphasis
-              ? "border border-marca bg-marca text-white hover:bg-[#3A5044]"
+              ? "border border-marca bg-marca text-white hover:bg-tinta"
               : "border border-borde bg-white text-tinta hover:border-gris"
           }`}
         >
@@ -112,7 +115,7 @@ export default function FocusPicker({
                   setOpen(false);
                 }}
               >
-                Usar el predeterminado
+                {t("Usar el predeterminado", "Use the default")}
               </button>
             ) : null}
           </div>
@@ -123,8 +126,8 @@ export default function FocusPicker({
                 value={query}
                 autoFocus
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Buscar"
-                aria-label={`Buscar ${label.toLowerCase()}`}
+                placeholder={t("Buscar", "Search")}
+                aria-label={t(`Buscar ${label.toLowerCase()}`, `Search ${label.toLowerCase()}`)}
                 className="w-full border border-borde px-3 py-2 placeholder:text-gris focus:border-marca focus:outline-none"
               />
             </div>
@@ -162,7 +165,7 @@ export default function FocusPicker({
                 })}
               </div>
             ))}
-            {!groups.length ? <p className="px-3 py-3 font-serif text-gris">Nada coincide con la búsqueda.</p> : null}
+            {!groups.length ? <p className="px-3 py-3 font-serif text-gris">{t("Nada coincide con la búsqueda.", "Nothing matches your search.")}</p> : null}
           </div>
         </Popover.Content>
       </Popover.Portal>

@@ -4,9 +4,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { createSupabaseBrowserClient } from "../../lib/supabase/browser";
+import { useLang, type Lang } from "../../lib/i18n";
 
 type NavItem = {
-  label: string;
+  label: { es: string; en: string };
   href: string;
   group: "analisis" | "gestion";
 };
@@ -18,16 +19,17 @@ type AuthzMe = {
 };
 
 const NAV_ITEMS: NavItem[] = [
-  { label: "Journey", href: "/journey", group: "analisis" },
-  { label: "Network", href: "/demand-network", group: "analisis" },
-  { label: "Tendencias", href: "/tracking", group: "analisis" },
-  { label: "Agente", href: "/agent", group: "analisis" },
-  { label: "Datos", href: "/data", group: "gestion" },
-  { label: "Admin", href: "/admin", group: "gestion" },
+  { label: { es: "Journey", en: "Journey" }, href: "/journey", group: "analisis" },
+  { label: { es: "Network", en: "Network" }, href: "/demand-network", group: "analisis" },
+  { label: { es: "Tendencias", en: "Trends" }, href: "/tracking", group: "analisis" },
+  { label: { es: "Agente", en: "Agent" }, href: "/agent", group: "analisis" },
+  { label: { es: "Datos", en: "Data" }, href: "/data", group: "gestion" },
+  { label: { es: "Admin", en: "Admin" }, href: "/admin", group: "gestion" },
 ];
 
 // Pestaña sobre Verde Marca: activa en blanco con filete Liquen de 2 px; inactiva en Liquen claro.
 function NavTab({ item, active }: { item: NavItem; active: boolean }) {
+  const { lang } = useLang();
   return (
     <Link
       href={item.href}
@@ -38,16 +40,42 @@ function NavTab({ item, active }: { item: NavItem; active: boolean }) {
       }`}
       aria-current={active ? "page" : undefined}
     >
-      {item.label}
+      {item.label[lang]}
     </Link>
   );
 }
 
+// Selector de idioma: dos opciones, la activa en Liquen sobre Verde Marca.
+function LangSwitch() {
+  const { lang, setLang, t } = useLang();
+  const options: Lang[] = ["es", "en"];
+  return (
+    <div role="group" aria-label={t("Idioma", "Language")} className="flex h-9 shrink-0 border border-calor-3">
+      {options.map((option) => (
+        <button
+          key={option}
+          type="button"
+          lang={option}
+          aria-pressed={lang === option}
+          title={option === "es" ? "Español" : "English"}
+          onClick={() => setLang(option)}
+          className={`w-10 text-[13px] font-semibold uppercase tracking-[0.08em] transition-colors focus-visible:outline-liquen ${
+            lang === option ? "bg-liquen text-tinta" : "bg-transparent text-liquen-claro hover:text-white"
+          }`}
+        >
+          {option}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function Logo() {
+  const { t } = useLang();
   return (
     <Link
       href="/journey"
-      aria-label="BBS, Brand Benchmark Suite, inicio"
+      aria-label={t("BBS, Brand Benchmark Suite, inicio", "BBS, Brand Benchmark Suite, home")}
       className="flex shrink-0 items-center gap-3.5 py-3 focus-visible:outline-liquen"
     >
       <span className="pt-[3px] text-[26px] font-bold leading-none tracking-[-0.04em] text-white">BBS</span>
@@ -60,6 +88,7 @@ function Logo() {
 export default function TopNav() {
   const pathname = usePathname();
   const router = useRouter();
+  const { t } = useLang();
   const authEnabled = (process.env.NEXT_PUBLIC_BBS_AUTH_MODE || "off").toLowerCase() === "supabase";
   const [role, setRole] = useState<AuthzMe["role"]>();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -134,10 +163,10 @@ export default function TopNav() {
 
   return (
     <header className="fixed inset-x-0 top-0 z-40 bg-marca text-humo">
-      <div className="mx-auto flex h-16 w-full max-w-[1800px] items-center gap-7 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 w-full max-w-[1440px] items-center gap-7 px-4 sm:px-6 lg:px-8">
         <Logo />
 
-        <nav aria-label="Módulos" className="flex min-w-0 flex-1 items-center gap-1 self-stretch overflow-x-auto">
+        <nav aria-label={t("Módulos", "Modules")} className="flex min-w-0 flex-1 items-center gap-1 self-stretch overflow-x-auto">
           {analysisItems.map((item) => (
             <NavTab key={item.href} item={item} active={isActive(item.href)} />
           ))}
@@ -151,12 +180,14 @@ export default function TopNav() {
           ) : null}
         </nav>
 
+        <LangSwitch />
+
         <div className="hidden shrink-0 items-center gap-3 md:flex">
           <button
             type="button"
             className="h-9 border border-calor-3 bg-transparent px-3.5 text-sm font-medium text-humo transition-colors hover:bg-white/10 focus-visible:outline-liquen"
           >
-            Ayuda
+            {t("Ayuda", "Help")}
           </button>
           {authEnabled ? (
             <button
@@ -165,13 +196,13 @@ export default function TopNav() {
               disabled={loggingOut}
               className="h-9 bg-grafito px-3.5 text-sm font-semibold text-liquen-claro transition-colors hover:text-white focus-visible:outline-liquen disabled:opacity-60"
             >
-              {loggingOut ? "Cerrando sesión…" : "Cerrar sesión"}
+              {loggingOut ? t("Cerrando sesión…", "Signing out…") : t("Cerrar sesión", "Sign out")}
             </button>
           ) : (
             <button
               type="button"
-              aria-label="Cuenta"
-              title="Cuenta"
+              aria-label={t("Cuenta", "Account")}
+              title={t("Cuenta", "Account")}
               className="h-9 w-9 bg-grafito text-[13px] font-semibold text-liquen-claro transition-colors hover:text-white focus-visible:outline-liquen"
             >
               U

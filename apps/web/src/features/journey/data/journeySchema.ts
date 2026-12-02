@@ -117,7 +117,8 @@ export type JourneyCoverageSummary = {
 
 export type JourneyModelMetadata = {
   includeAdAwareness: boolean;
-  warnings: string[];
+  /** Avisos de cobertura en ambos idiomas; la UI elige con `lang`. */
+  warnings: JourneyWarning[];
   coverage: JourneyCoverageSummary;
   indexExclusions: Array<{
     brandKey: string;
@@ -181,6 +182,9 @@ export type JourneyModel = {
   benchmarkFunnelHealth: FunnelHealthEntry;
   metadata: JourneyModelMetadata;
 };
+
+/** Texto de aviso en los dos idiomas de la interfaz. */
+export type JourneyWarning = { es: string; en: string };
 
 export type BuildJourneyOptions = {
   includeAdAwareness?: boolean;

@@ -1,4 +1,4 @@
-import { stageNameEs } from "./stageNames";
+import { STAGE_NAMES } from "./stageNames";
 import {
   DEFAULT_BUILD_JOURNEY_OPTIONS,
   JOURNEY_STAGES,
@@ -19,6 +19,7 @@ import {
   type JourneyStageAggregate,
   type JourneyStageRank,
   type JourneyStageRow,
+  type JourneyWarning,
 } from "./journeySchema";
 import { normalizeJourneyResults } from "./journeyTransforms";
 
@@ -557,7 +558,7 @@ export function buildJourneyModel(
   }
 
   const brandStageAggregates: JourneyBrandAggregate[] = [];
-  const warnings: string[] = [];
+  const warnings: JourneyWarning[] = [];
   for (const [key, groupRows] of grouped) {
     const first = groupRows[0];
     const { stageAggregates } = computeStageAggregates(groupRows, stagesOrdered);
@@ -743,13 +744,19 @@ export function buildJourneyModel(
     const coverageEntry = coverage.byStage.find((item) => item.stage === stage);
     if (!coverageEntry) continue;
     if (coverageEntry.studies === 0) {
-      warnings.push(`${stageNameEs(stage)} no tiene datos en ningún estudio de la selección actual.`);
+      warnings.push({
+        es: `${STAGE_NAMES[stage].es} no tiene datos en ningún estudio de la selección actual.`,
+        en: `${STAGE_NAMES[stage].en} has no data in any study in the current selection.`,
+      });
     }
   }
   if (indexExclusions.length) {
-    warnings.push(
-      `${indexExclusions.length} tramos de conversión quedaron fuera del Journey Index por anomalías de calidad de datos.`
-    );
+    warnings.push({
+      es: `${indexExclusions.length} tramos de conversión quedaron fuera del Journey Index por anomalías de calidad de datos.`,
+      en: `${indexExclusions.length} conversion ${
+        indexExclusions.length === 1 ? "step was" : "steps were"
+      } excluded from the Journey Index due to data-quality anomalies.`,
+    });
   }
 
   return {

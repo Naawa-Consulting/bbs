@@ -13,12 +13,14 @@ import {
   filterTrackingSeriesByBrands,
 } from "../../features/tracking/data/buildTrackingSeriesModel";
 import type { TrackingSeriesModel } from "../../features/tracking/types";
+import { useLang } from "../../lib/i18n";
 
 type LoadState = "idle" | "loading" | "error";
 
 export default function TrackingPage() {
   const searchParams = useSearchParams();
   const { scope, setTrackingBrandOptions } = useScope();
+  const { t, lang } = useLang();
 
   const advancedOpen = searchParams.get("scope_advanced") === "1";
   const [advancedSlot, setAdvancedSlot] = useState<HTMLElement | null>(null);
@@ -97,7 +99,7 @@ export default function TrackingPage() {
       if (controller.signal.aborted || seq !== requestSeqRef.current) return;
       if (!result.ok || !result.data) {
         setState("error");
-        setError(result.error || "No se pudieron cargar las tendencias.");
+        setError(result.error || null);
         setTrackingBrandOptions(null);
         return;
       }
@@ -127,7 +129,7 @@ export default function TrackingPage() {
     load().catch((err) => {
       if (controller.signal.aborted || seq !== requestSeqRef.current) return;
       setState("error");
-      setError(err instanceof Error ? err.message : "No se pudieron cargar las tendencias.");
+      setError(err instanceof Error ? err.message : null);
       setTrackingBrandOptions(null);
     });
 
@@ -147,11 +149,17 @@ export default function TrackingPage() {
   const advancedControlsContent =
     advancedOpen && advancedSlot ? (
       <section className="border border-filete bg-white p-4">
-        <span className="etiqueta text-[11px]">Controles de Tendencias</span>
+        <span className="etiqueta text-[11px]">{t("Controles de Tendencias", "Trends controls")}</span>
         <p className="m-0 mt-1.5 font-serif text-sm text-prosa">
-          Comparación automática por{" "}
-          <span className="font-medium text-tinta">{model?.resolved_granularity === "quarter" ? "trimestre" : "año"}</span>.
-          Elige sector, subsector o categoría en la barra de alcance.
+          {t("Comparación automática por", "Automatic comparison by")}{" "}
+          <span className="font-medium text-tinta">
+            {model?.resolved_granularity === "quarter" ? t("trimestre", "quarter") : t("año", "year")}
+          </span>
+          .{" "}
+          {t(
+            "Elige sector, subsector o categoría en la barra de alcance.",
+            "Choose a sector, subsector or category in the scope bar."
+          )}
         </p>
         {model?.meta?.warnings?.length ? (
           <p className="m-0 mt-2 font-serif text-sm text-terracota">{model.meta.warnings[0]}</p>
@@ -164,8 +172,10 @@ export default function TrackingPage() {
     const first = years[0];
     const last = years[years.length - 1];
     const range = first ? (first === last ? ` ${first}` : ` ${first}–${last}`) : "";
-    return `Fuente: BBS, base consolidada de estudios${range}.`;
-  }, [model]);
+    return lang === "en"
+      ? `Source: BBS, consolidated study base${range}.`
+      : `Fuente: BBS, base consolidada de estudios${range}.`;
+  }, [model, lang]);
 
   return (
     <main className="flex flex-col gap-8">
@@ -173,14 +183,14 @@ export default function TrackingPage() {
 
       {state === "loading" && !model ? (
         <div className="flex flex-col gap-3.5">
-          <h1 className="m-0 text-[40px] font-semibold leading-[1.1] tracking-[-0.02em]">Tendencias</h1>
-          <div className="h-[640px] animate-pulse border border-filete bg-humo" aria-label="Cargando tendencias" />
+          <h1 className="m-0 text-[40px] font-semibold leading-[1.1] tracking-[-0.02em]">{t("Tendencias", "Trends")}</h1>
+          <div className="h-[640px] animate-pulse border border-filete bg-humo" aria-label={t("Cargando tendencias", "Loading trends")} />
         </div>
       ) : null}
 
       {state === "error" && (
         <div className="border border-terracota/40 bg-white p-6">
-          <p className="m-0 font-serif text-sm text-terracota">{error || "No se pudieron cargar las tendencias."}</p>
+          <p className="m-0 font-serif text-sm text-terracota">{error || t("No se pudieron cargar las tendencias.", "Could not load trends.")}</p>
         </div>
       )}
 
@@ -196,9 +206,9 @@ export default function TrackingPage() {
               <button
                 type="button"
                 className="h-11 bg-marca px-[18px] text-sm font-medium text-white hover:bg-tinta"
-                onClick={() => void exportTrackingXlsx(model)}
+                onClick={() => void exportTrackingXlsx(model, lang)}
               >
-                Exportar Excel
+                {t("Exportar Excel", "Export to Excel")}
               </button>
             }
           />

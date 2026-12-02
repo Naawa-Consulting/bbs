@@ -4,13 +4,14 @@ import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import * as Popover from "@radix-ui/react-popover";
 import { useScope } from "./ScopeProvider";
+import { useLang, pick, type Lang } from "../../lib/i18n";
 
 type PanelKey = "brands" | "gender" | "nse" | "age" | "years";
 
-function summaryLabel(values: string[], fallback: string) {
+function summaryLabel(values: string[], fallback: string, lang: Lang) {
   if (!values.length) return fallback;
   if (values.length === 1) return values[0];
-  return `${values.length} seleccionados`;
+  return pick(lang, `${values.length} seleccionados`, `${values.length} selected`);
 }
 
 function extractYear(value: string | null | undefined): string | null {
@@ -19,19 +20,19 @@ function extractYear(value: string | null | undefined): string | null {
   return match ? match[0] : null;
 }
 
-function yearsLabel(selected: string[], available: string[]) {
+function yearsLabel(selected: string[], available: string[], lang: Lang) {
   const span = (list: string[]) => (list.length === 1 ? list[0] : `${list[0]}–${list[list.length - 1]}`);
-  if (!selected.length) return available.length ? span(available) : "Todos";
+  if (!selected.length) return available.length ? span(available) : pick(lang, "Todos", "All");
   const sorted = [...selected].sort((a, b) => Number(a) - Number(b));
   const consecutive = sorted.every((year, index) => index === 0 || Number(year) === Number(sorted[index - 1]) + 1);
-  return consecutive ? span(sorted) : `${sorted.length} años`;
+  return consecutive ? span(sorted) : pick(lang, `${sorted.length} años`, `${sorted.length} years`);
 }
 
-function ageLabel(min: number | null, max: number | null) {
+function ageLabel(min: number | null, max: number | null, lang: Lang) {
   if (min != null && max != null) return `${min}–${max}`;
   if (min != null) return `${min}+`;
-  if (max != null) return `Hasta ${max}`;
-  return "Todas";
+  if (max != null) return pick(lang, `Hasta ${max}`, `Up to ${max}`);
+  return pick(lang, "Todas", "All");
 }
 
 // Campo de la Scope Bar (lámina Sistema): etiqueta en versalitas sobre el valor, filete de 1 px, sin radio.
@@ -81,7 +82,7 @@ function SelectField({
       }`}
       title={disabled ? disabledHint : undefined}
     >
-      <span className="etiqueta">{label}</span>
+      <span className="etiqueta-campo">{label}</span>
       <FieldValue muted={disabled || !value}>{value || allLabel}</FieldValue>
       <select
         className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0 focus:outline-none disabled:cursor-not-allowed"
@@ -132,7 +133,7 @@ function PopoverField({
           title={disabled ? disabledHint : undefined}
           aria-label={`${label}: ${value}`}
         >
-          <span className="etiqueta">{label}</span>
+          <span className="etiqueta-campo">{label}</span>
           <FieldValue muted={muted || disabled}>{value}</FieldValue>
         </button>
       </Popover.Trigger>
@@ -192,13 +193,14 @@ export default function ScopeBar() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { t, lang } = useLang();
   const { scope, setScope, resetScope, studies, taxonomyItems, demographics, dateOptions, optionsLoading, brands } =
     useScope();
 
   const advancedOpen = searchParams.get("scope_advanced") === "1";
   const [openPanel, setOpenPanel] = useState<PanelKey | null>(null);
   const [brandSearch, setBrandSearch] = useState("");
-  const [brandsPrunedHint, setBrandsPrunedHint] = useState<string | null>(null);
+  const [brandsPrunedHint, setBrandsPrunedHint] = useState(false);
 
   const isAgentPage = pathname?.startsWith("/agent");
   const sharedBrandsMode = searchParams.get("brands_mode");
@@ -352,8 +354,8 @@ export default function ScopeBar() {
     const valid = scope.brands.filter((brand) => availableSet.has(brand));
     if (valid.length === scope.brands.length) return;
     setScope({ brands: valid });
-    setBrandsPrunedHint("Se quitaron marcas que ya no están en el alcance.");
-    const timer = window.setTimeout(() => setBrandsPrunedHint(null), 3200);
+    setBrandsPrunedHint(true);
+    const timer = window.setTimeout(() => setBrandsPrunedHint(false), 3200);
     return () => window.clearTimeout(timer);
   }, [brands, scope.brands, setScope]);
 
@@ -389,17 +391,22 @@ export default function ScopeBar() {
     return null;
   }
 
+  const allFeminine = t("Todas", "All");
+  const allMasculine = t("Todos", "All");
   const brandsValue =
-    scope.brands.length === 0 || scope.brands.length === brands.length ? "Todas" : summaryLabel(scope.brands, "Todas");
+    scope.brands.length === 0 || scope.brands.length === brands.length
+      ? allFeminine
+      : summaryLabel(scope.brands, allFeminine, lang);
+  const clearLabel = t("Limpiar", "Clear");
 
   return (
-    <section aria-label="Alcance" className="sticky top-16 z-30 border-b border-filete bg-white">
-      <div className="mx-auto w-full max-w-[1800px] px-4 py-3 sm:px-6 lg:px-8">
+    <section aria-label={t("Alcance", "Scope")} className="sticky top-16 z-30 border-b border-filete bg-white">
+      <div className="mx-auto w-full max-w-[1440px] px-4 py-3 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-center gap-2">
           <SelectField
             label="Sector"
             value={scope.sector}
-            allLabel="Todos"
+            allLabel={allMasculine}
             options={sectorOptions}
             isEnabled={(value) => enabledSectors.size === 0 || enabledSectors.has(value)}
             onChange={(next) => setScope({ sector: next })}
@@ -407,43 +414,47 @@ export default function ScopeBar() {
           <SelectField
             label="Subsector"
             value={scope.subsector}
-            allLabel="Todos"
+            allLabel={allMasculine}
             options={subsectorOptions}
             isEnabled={(value) => enabledSubsectors.size === 0 || enabledSubsectors.has(value)}
             onChange={(next) => setScope({ subsector: next })}
             disabled={!scope.sector}
-            disabledHint="Elige primero un sector"
+            disabledHint={t("Elige primero un sector", "Choose a sector first")}
           />
           <SelectField
-            label="Categoría"
+            label={t("Categoría", "Category")}
             value={scope.category}
-            allLabel="Todas"
+            allLabel={allFeminine}
             options={categoryOptions}
             isEnabled={(value) => enabledCategories.size === 0 || enabledCategories.has(value)}
             onChange={(next) => setScope({ category: next })}
             disabled={!scope.subsector}
-            disabledHint="Elige primero un subsector"
+            disabledHint={t("Elige primero un subsector", "Choose a subsector first")}
           />
 
           {areBrandsEnabled && (
             <PopoverField
-              label="Marcas"
+              label={t("Marcas", "Brands")}
               value={brandsValue}
-              muted={brandsValue === "Todas"}
+              muted={brandsValue === allFeminine}
               {...panelProps("brands")}
               disabled={!scope.category || !brands.length}
-              disabledHint={!scope.category ? "Elige primero una categoría" : "Sin marcas en el alcance"}
+              disabledHint={
+                !scope.category
+                  ? t("Elige primero una categoría", "Choose a category first")
+                  : t("Sin marcas en el alcance", "No brands in scope")
+              }
               panelClassName="w-[var(--radix-popover-trigger-width)] min-w-[280px] max-w-[420px]"
             >
               <PanelHeader
-                title="Marcas"
+                title={t("Marcas", "Brands")}
                 actions={
                   <>
                     <button type="button" className={LINK_BUTTON_CLASS} onClick={() => setScope({ brands: filteredBrands })}>
-                      Seleccionar todas
+                      {t("Seleccionar todas", "Select all")}
                     </button>
                     <button type="button" className={CLEAR_BUTTON_CLASS} onClick={() => setScope({ brands: [] })}>
-                      Limpiar
+                      {clearLabel}
                     </button>
                   </>
                 }
@@ -452,8 +463,8 @@ export default function ScopeBar() {
                 type="text"
                 value={brandSearch}
                 onChange={(event) => setBrandSearch(event.target.value)}
-                placeholder="Buscar marca"
-                aria-label="Buscar marca"
+                placeholder={t("Buscar marca", "Search brand")}
+                aria-label={t("Buscar marca", "Search brand")}
                 className="mb-2 w-full border border-borde bg-white px-3 py-2 text-sm placeholder:text-gris focus:border-marca focus:outline-none"
               />
               <CheckList
@@ -461,24 +472,24 @@ export default function ScopeBar() {
                 selected={scope.brands}
                 onToggle={(value) => toggleListValue("brands", value)}
               />
-              {!filteredBrands.length && <p className="px-2 py-3 text-gris">Ninguna marca coincide con la búsqueda.</p>}
+              {!filteredBrands.length && <p className="px-2 py-3 text-gris">{t("Ninguna marca coincide con la búsqueda.", "No brands match your search.")}</p>}
             </PopoverField>
           )}
 
           <span className="mx-1.5 hidden h-8 w-px bg-filete sm:block" aria-hidden="true" />
 
           <PopoverField
-            label="Género"
-            value={summaryLabel(scope.gender, "Todos")}
+            label={t("Género", "Gender")}
+            value={summaryLabel(scope.gender, allMasculine, lang)}
             muted={!scope.gender.length}
             {...panelProps("gender")}
             panelClassName="w-[240px]"
           >
             <PanelHeader
-              title="Género"
+              title={t("Género", "Gender")}
               actions={
                 <button type="button" className={CLEAR_BUTTON_CLASS} onClick={() => setScope({ gender: [] })}>
-                  Limpiar
+                  {clearLabel}
                 </button>
               }
             />
@@ -491,7 +502,7 @@ export default function ScopeBar() {
 
           <PopoverField
             label="NSE"
-            value={summaryLabel(scope.nse, "Todos")}
+            value={summaryLabel(scope.nse, allMasculine, lang)}
             muted={!scope.nse.length}
             {...panelProps("nse")}
             panelClassName="w-[240px]"
@@ -500,7 +511,7 @@ export default function ScopeBar() {
               title="NSE"
               actions={
                 <button type="button" className={CLEAR_BUTTON_CLASS} onClick={() => setScope({ nse: [] })}>
-                  Limpiar
+                  {clearLabel}
                 </button>
               }
             />
@@ -512,41 +523,41 @@ export default function ScopeBar() {
           </PopoverField>
 
           <PopoverField
-            label="Edad"
-            value={ageLabel(scope.ageMin, scope.ageMax)}
+            label={t("Edad", "Age")}
+            value={ageLabel(scope.ageMin, scope.ageMax, lang)}
             muted={scope.ageMin == null && scope.ageMax == null}
             {...panelProps("age")}
             panelClassName="w-[260px]"
           >
             <PanelHeader
-              title="Rango de edad"
+              title={t("Rango de edad", "Age range")}
               actions={
                 <button
                   type="button"
                   className={CLEAR_BUTTON_CLASS}
                   onClick={() => setScope({ ageMin: null, ageMax: null })}
                 >
-                  Limpiar
+                  {clearLabel}
                 </button>
               }
             />
             <div className="flex gap-2">
               <label className="flex flex-1 flex-col gap-1">
-                <span className="etiqueta">Desde</span>
+                <span className="etiqueta">{t("Desde", "From")}</span>
                 <input
                   type="number"
                   className="w-full border border-borde px-3 py-2 focus:border-marca focus:outline-none"
-                  placeholder={demographics.age.min != null ? `${demographics.age.min}` : "Mín."}
+                  placeholder={demographics.age.min != null ? `${demographics.age.min}` : t("Mín.", "Min.")}
                   value={scope.ageMin ?? ""}
                   onChange={(event) => setScope({ ageMin: event.target.value ? Number(event.target.value) : null })}
                 />
               </label>
               <label className="flex flex-1 flex-col gap-1">
-                <span className="etiqueta">Hasta</span>
+                <span className="etiqueta">{t("Hasta", "To")}</span>
                 <input
                   type="number"
                   className="w-full border border-borde px-3 py-2 focus:border-marca focus:outline-none"
-                  placeholder={demographics.age.max != null ? `${demographics.age.max}` : "Máx."}
+                  placeholder={demographics.age.max != null ? `${demographics.age.max}` : t("Máx.", "Max.")}
                   value={scope.ageMax ?? ""}
                   onChange={(event) => setScope({ ageMax: event.target.value ? Number(event.target.value) : null })}
                 />
@@ -555,17 +566,17 @@ export default function ScopeBar() {
           </PopoverField>
 
           <PopoverField
-            label="Años"
-            value={yearsLabel(scope.years, years)}
+            label={t("Años", "Years")}
+            value={yearsLabel(scope.years, years, lang)}
             muted={!scope.years.length}
             {...panelProps("years")}
             panelClassName="w-[240px]"
           >
             <PanelHeader
-              title="Años"
+              title={t("Años", "Years")}
               actions={
                 <button type="button" className={CLEAR_BUTTON_CLASS} onClick={() => setScope({ years: [] })}>
-                  Limpiar
+                  {clearLabel}
                 </button>
               }
             />
@@ -574,7 +585,7 @@ export default function ScopeBar() {
 
           <div className="ml-auto flex items-center gap-1">
             <button type="button" className={`h-11 px-4 text-sm ${LINK_BUTTON_CLASS}`} onClick={resetScope}>
-              Restablecer
+              {t("Restablecer", "Reset")}
             </button>
             <button
               type="button"
@@ -583,13 +594,17 @@ export default function ScopeBar() {
               aria-expanded={advancedOpen}
               aria-controls="scope-advanced-submenu"
             >
-              Avanzado <span aria-hidden="true">{advancedOpen ? "▴" : "▾"}</span>
+              {t("Avanzado", "Advanced")} <span aria-hidden="true">{advancedOpen ? "▴" : "▾"}</span>
             </button>
           </div>
         </div>
 
-        {optionsLoading && <p className="mt-2 font-serif text-xs text-gris">Cargando opciones de alcance…</p>}
-        {brandsPrunedHint && <p className="mt-2 font-serif text-xs text-gris">{brandsPrunedHint}</p>}
+        {optionsLoading && <p className="mt-2 font-serif text-xs text-gris">{t("Cargando opciones de alcance…", "Loading scope options…")}</p>}
+        {brandsPrunedHint && (
+          <p className="mt-2 font-serif text-xs text-gris">
+            {t("Se quitaron marcas que ya no están en el alcance.", "Brands no longer in scope were removed.")}
+          </p>
+        )}
 
         {advancedOpen && (
           <div id="scope-advanced-submenu" className="mt-3 w-full border border-filete bg-papel p-3">
@@ -597,10 +612,10 @@ export default function ScopeBar() {
               <div className="md:col-span-2">
                 <p className="etiqueta">
                   {pathname === "/journey"
-                    ? "Controles de Journey"
+                    ? t("Controles de Journey", "Journey controls")
                     : pathname === "/tracking"
-                      ? "Controles de Tendencias"
-                      : "Controles de Network"}
+                      ? t("Controles de Tendencias", "Trends controls")
+                      : t("Controles de Network", "Network controls")}
                 </p>
               </div>
               {pathname === "/demand-network" && (

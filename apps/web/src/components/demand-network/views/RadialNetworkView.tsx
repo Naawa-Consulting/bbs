@@ -19,7 +19,9 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { MEDIA_TYPE_ORDER, mediaTypeOf, type MediaType } from "../mediaTypes";
+import { useLang } from "../../../lib/i18n";
+import { MEDIA_TYPE_ORDER, mediaTypeLabel, mediaTypeOf, type MediaType } from "../mediaTypes";
+import { METRIC_NOUN } from "./NetworkFigure";
 
 export type RadialNode = {
   id: string;
@@ -61,12 +63,8 @@ export type RadialEntity = {
   feminine: boolean;
   /** Frase para «Cómo leerla»: «una marca, agrupada por sector y categoría». */
   description: string;
-};
-
-const METRIC_NOUN: Record<RadialMetric, string> = {
-  recall: "recall",
-  consideration: "consideración",
-  purchase: "compra",
+  /** Lo mismo en inglés (sin género): «brands», «brand», «a brand, grouped by sector». */
+  en: { plural: string; singular: string; description: string };
 };
 
 const COLOR = {
@@ -111,7 +109,6 @@ const labelDeg = (angle: number) => (angle * 180) / Math.PI;
  * el costo es que la red se encoge un poco, compensado con el alto de la figura. */
 const LABEL_MAX = 44;
 const r1 = (n: number) => Math.round(n * 10) / 10;
-const fmtInt = (n: number) => n.toLocaleString("es-MX");
 const truncate = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 type Slot =
@@ -152,6 +149,8 @@ export default function RadialNetworkView({
   linkMode = "featured",
   source,
 }: RadialNetworkViewProps) {
+  const { t, lang, locale } = useLang();
+  const fmtInt = (n: number) => n.toLocaleString(locale);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const clearTimer = useRef<number | null>(null);
   const enterNode = useCallback((id: string) => {
@@ -504,10 +503,13 @@ export default function RadialNetworkView({
   const featuredShare = model.connections ? (model.featuredTotal / model.connections) * 100 : 0;
   const topTp = model.tpRanking[0];
   const topEntity = model.entityRanking[0];
-  const metricNoun = METRIC_NOUN[metric];
+  const metricNoun = METRIC_NOUN[lang][metric];
   const connected = entity.feminine ? "conectadas" : "conectados";
-  const Entity = `${entity.singular[0].toUpperCase()}${entity.singular.slice(1)}`;
-  const Entities = `${entity.plural[0].toUpperCase()}${entity.plural.slice(1)}`;
+  // Sustantivos de la entidad en el idioma activo (en español conservan género; en inglés no lo hay).
+  const entPlural = t(entity.plural, entity.en.plural);
+  const entSingular = t(entity.singular, entity.en.singular);
+  const Entity = `${entSingular[0].toUpperCase()}${entSingular.slice(1)}`;
+  const Entities = `${entPlural[0].toUpperCase()}${entPlural.slice(1)}`;
 
   const hoverProps = (id: string) => ({
     onMouseEnter: () => enterNode(id),
@@ -525,20 +527,20 @@ export default function RadialNetworkView({
         <div className="flex min-h-0 w-full flex-col gap-4 border-[#5E7A69] px-7 py-6 md:w-[320px] md:shrink-0 md:border-r">
           <div className="flex flex-col gap-2">
             <span className="etiqueta text-[11px] text-liquen-claro">
-              Gráfica 1 · conexiones {entity.singular}–touchpoint
+              {t(`Gráfica 1 · conexiones ${entity.singular}–touchpoint`, `Chart 1 · ${entity.en.singular}–touchpoint connections`)}
             </span>
-            <h2 className="m-0 text-[26px] font-semibold leading-[1.1] tracking-[-0.02em] text-white">Red de conexiones</h2>
+            <h2 className="m-0 text-[28px] font-medium leading-tight tracking-[-0.01em] text-white">{t("Red de conexiones", "Connection network")}</h2>
           </div>
 
           <div className="grid grid-cols-2 gap-x-4 gap-y-2.5">
             {(
               [
                 featuredMode
-                  ? ([fmtInt(model.featuredTotal), `Destacadas de ${fmtInt(model.connections)}`, true] as const)
-                  : ([fmtInt(model.connections), "Conexiones", true] as const),
+                  ? ([fmtInt(model.featuredTotal), t(`Destacadas de ${fmtInt(model.connections)}`, `Featured of ${fmtInt(model.connections)}`), true] as const)
+                  : ([fmtInt(model.connections), t("Conexiones", "Connections"), true] as const),
                 [fmtInt(model.entities.length), Entities, false],
                 [fmtInt(model.touchpoints.length), "Touchpoints", false],
-                [fmtInt(model.mediaTypesCount), "Tipos de medio", false],
+                [fmtInt(model.mediaTypesCount), t("Tipos de medio", "Media types"), false],
               ] as const
             ).map(([value, label, accent]) => (
               <div key={label} className="flex flex-col gap-1">
@@ -560,16 +562,18 @@ export default function RadialNetworkView({
             {activeNode ? (
               <div className="flex flex-col gap-2.5" aria-live="polite">
                 <span className="etiqueta text-[11px] text-liquen-claro">
-                  {activeNode.type === "brand" ? Entity : `Touchpoint · ${mediaTypeOf(activeNode.label)}`}
-                  {pinnedId && !hoverId ? " · fija" : ""}
+                  {activeNode.type === "brand" ? Entity : `Touchpoint · ${mediaTypeLabel(mediaTypeOf(activeNode.label), lang)}`}
+                  {pinnedId && !hoverId ? t(" · fija", " · pinned") : ""}
                 </span>
                 <span className="text-xl font-semibold leading-tight text-white">{activeNode.label}</span>
                 {activeNode.type === "brand" && activeNode.detail ? (
                   <span className="font-serif text-[15px] text-humo">{activeNode.detail}</span>
                 ) : null}
                 <span className="font-serif text-[15px] leading-normal text-humo">
-                  {activePaths.length}{" "}
-                  {activeNode.type === "brand" ? "touchpoints conectados" : `${entity.plural} ${connected}`}. Con más {metricNoun}:
+                  {t(
+                    `${activePaths.length} ${activeNode.type === "brand" ? "touchpoints conectados" : `${entity.plural} ${connected}`}. Con más ${metricNoun}:`,
+                    `${activePaths.length} connected ${activeNode.type === "brand" ? "touchpoints" : entity.en.plural}. Highest ${metricNoun}:`
+                  )}
                 </span>
                 <ol className="m-0 flex list-none flex-col gap-1.5 p-0">
                   {activeTop.map((item, i) => (
@@ -585,10 +589,18 @@ export default function RadialNetworkView({
                 <div className="mt-1 h-px bg-[#5E7A69]" />
                 <span className="font-serif text-[15px] leading-normal text-humo">
                   {activeIsEntity
-                    ? `${activeFeatured.length} de ${activePaths.length} touchpoints pesan más en su mezcla que en la promedio`
-                    : `Promedio en ${activeNode.label}: ${((model.avg.get(activeNode.id) ?? 0) * 100).toFixed(1)}%. ${
-                        activeFeatured.length
-                      } ${entity.plural} le dan más peso que el promedio`}
+                    ? t(
+                        `${activeFeatured.length} de ${activePaths.length} touchpoints pesan más en su mezcla que en la promedio`,
+                        `${activeFeatured.length} of ${activePaths.length} touchpoints weigh more in its mix than in the average`
+                      )
+                    : t(
+                        `Promedio en ${activeNode.label}: ${((model.avg.get(activeNode.id) ?? 0) * 100).toFixed(1)}%. ${
+                          activeFeatured.length
+                        } ${entity.plural} le dan más peso que el promedio`,
+                        `Average in ${activeNode.label}: ${((model.avg.get(activeNode.id) ?? 0) * 100).toFixed(1)}%. ${
+                          activeFeatured.length
+                        } ${entity.en.plural} give it more weight than average`
+                      )}
                   {activeFeaturedTop.length ? ":" : "."}
                 </span>
                 {activeFeaturedTop.length ? (
@@ -606,7 +618,10 @@ export default function RadialNetworkView({
                 ) : null}
                 {activeFeaturedTop.length ? (
                   <span className="font-serif text-[13px] leading-snug text-liquen-claro">
-                    Índice: peso del touchpoint en la mezcla {activeIsEntity ? `de ${activeNode.label}` : `de cada ${entity.singular}`} ÷ su peso en la mezcla promedio × 100.
+                    {t(
+                      `Índice: peso del touchpoint en la mezcla ${activeIsEntity ? `de ${activeNode.label}` : `de cada ${entity.singular}`} ÷ su peso en la mezcla promedio × 100.`,
+                      `Index: the touchpoint's weight in ${activeIsEntity ? `${activeNode.label}'s` : `each ${entity.en.singular}'s`} mix ÷ its weight in the average mix × 100.`
+                    )}
                   </span>
                 ) : null}
                 {pinnedId ? (
@@ -615,28 +630,41 @@ export default function RadialNetworkView({
                     className="self-start text-sm font-medium text-white underline decoration-liquen underline-offset-4"
                     onClick={() => setPinnedId(null)}
                   >
-                    Soltar selección
+                    {t("Soltar selección", "Clear selection")}
                   </button>
                 ) : null}
               </div>
             ) : (
               <div className="flex flex-col gap-2.5">
-                <span className="etiqueta text-[11px] text-liquen-claro">Cómo leerla</span>
-                {[
-                  `A la izquierda, cada punto es ${entity.description}.`,
-                  `A la derecha, los touchpoints por tipo de medio. Punto más grande, más ${metricNoun} promedio.`,
-                  featuredMode
-                    ? `En verde, los touchpoints que pesan 20 % más en la mezcla de ${entity.feminine ? "la" : "el"} ${entity.singular} que en la mezcla promedio. Más intensa, más diferencia.`
-                    : `Cada línea une ${entity.feminine ? "una" : "un"} ${entity.singular} con un touchpoint ${entity.singular === "marca" ? "donde la recuerdan" : "donde recuerdan sus marcas"}. Más intensa, más ${metricNoun}.`,
-                  `Al elegir un punto, los del otro lado cambian de tamaño según su ${metricNoun} con él; en verde, los destacados.`,
-                ].map((text, i) => (
+                <span className="etiqueta text-[11px] text-liquen-claro">{t("Cómo leerla", "How to read it")}</span>
+                {(lang === "en"
+                  ? [
+                      `On the left, each dot is ${entity.en.description}.`,
+                      `On the right, touchpoints by media type. Bigger dot, higher average ${metricNoun}.`,
+                      featuredMode
+                        ? `In green, touchpoints that weigh 20% more in the ${entity.en.singular}'s mix than in the average mix. More intense, bigger difference.`
+                        : `Each line links a ${entity.en.singular} to a touchpoint ${entity.en.singular === "brand" ? "where it is recalled" : "where its brands are recalled"}. More intense, more ${metricNoun}.`,
+                      `Select a dot and those on the other side resize by their ${metricNoun} with it; featured ones in green.`,
+                    ]
+                  : [
+                      `A la izquierda, cada punto es ${entity.description}.`,
+                      `A la derecha, los touchpoints por tipo de medio. Punto más grande, más ${metricNoun} promedio.`,
+                      featuredMode
+                        ? `En verde, los touchpoints que pesan 20 % más en la mezcla de ${entity.feminine ? "la" : "el"} ${entity.singular} que en la mezcla promedio. Más intensa, más diferencia.`
+                        : `Cada línea une ${entity.feminine ? "una" : "un"} ${entity.singular} con un touchpoint ${entity.singular === "marca" ? "donde la recuerdan" : "donde recuerdan sus marcas"}. Más intensa, más ${metricNoun}.`,
+                      `Al elegir un punto, los del otro lado cambian de tamaño según su ${metricNoun} con él; en verde, los destacados.`,
+                    ]
+                ).map((text, i) => (
                   <div key={text} className="grid grid-cols-[28px_minmax(0,1fr)] gap-x-2">
                     <span className="font-mono text-[13px] text-liquen">{String(i + 1).padStart(2, "0")}</span>
                     <span className="font-serif text-sm leading-snug text-humo">{text}</span>
                   </div>
                 ))}
                 <span className="font-serif text-[13px] text-liquen-claro">
-                  Pasa el cursor por un punto para ver sus conexiones; un clic las deja fijas.
+                  {t(
+                    "Pasa el cursor por un punto para ver sus conexiones; un clic las deja fijas.",
+                    "Hover over a dot to see its connections; click to pin them."
+                  )}
                 </span>
               </div>
             )}
@@ -646,7 +674,7 @@ export default function RadialNetworkView({
             <div className="flex items-center gap-2.5">
               <span className="h-[3px] w-7 bg-liquen" />
               <span className="text-sm font-medium text-humo">
-                Resaltado: {highlight}, {fmtInt(highlightCount)} conexiones
+                {t(`Resaltado: ${highlight}, ${fmtInt(highlightCount)} conexiones`, `Highlighted: ${highlight}, ${fmtInt(highlightCount)} connections`)}
               </span>
             </div>
           ) : null}
@@ -660,7 +688,10 @@ export default function RadialNetworkView({
             <svg
               viewBox={viewBox}
               role="img"
-              aria-label={`Red radial con ${model.entities.length} ${entity.plural}, unidas por ${model.connections} líneas con ${model.touchpoints.length} touchpoints agrupados por tipo de medio`}
+              aria-label={t(
+                `Red radial con ${model.entities.length} ${entity.plural}, unidas por ${model.connections} líneas con ${model.touchpoints.length} touchpoints agrupados por tipo de medio`,
+                `Radial network of ${model.entities.length} ${entity.en.plural}, joined by ${model.connections} lines to ${model.touchpoints.length} touchpoints grouped by media type`
+              )}
               className="block h-auto w-full font-sans md:h-full"
               onMouseLeave={leaveNode}
             >
@@ -828,7 +859,7 @@ export default function RadialNetworkView({
                         letterSpacing="0.14em"
                         fill={COLOR.lineaResaltada}
                       >
-                        {slot.label.toUpperCase()}
+                        {mediaTypeLabel(slot.label as MediaType, lang).toUpperCase()}
                       </text>
                     );
                   }
@@ -852,8 +883,11 @@ export default function RadialNetworkView({
                     <g key={slot.id} {...hoverProps(slot.id)}>
                       <title>
                         {link
-                          ? `${node.label} · ${(link.value * 100).toFixed(1)}% · índice ${Math.round(link.index)}`
-                          : `${node.label} · ${metricNoun} promedio ${(tpAvg * 100).toFixed(1)}%`}
+                          ? `${node.label} · ${(link.value * 100).toFixed(1)}% · ${t("índice", "index")} ${Math.round(link.index)}`
+                          : t(
+                              `${node.label} · ${metricNoun} promedio ${(tpAvg * 100).toFixed(1)}%`,
+                              `${node.label} · average ${metricNoun} ${(tpAvg * 100).toFixed(1)}%`
+                            )}
                       </title>
                       <circle cx={r1(p.x)} cy={r1(p.y)} r={Math.max(radius, 7)} fill="transparent" />
                       <circle
@@ -882,7 +916,9 @@ export default function RadialNetworkView({
               </g>
             </svg>
           ) : (
-            <p className="font-serif text-base text-liquen-claro">No hay conexiones con datos para esta selección.</p>
+            <p className="font-serif text-base text-liquen-claro">
+              {t("No hay conexiones con datos para esta selección.", "No connections with data for this selection.")}
+            </p>
           )}
           </div>
           {/* Fuente al pie del área del gráfico: libera alto en el panel izquierdo. */}
@@ -891,37 +927,46 @@ export default function RadialNetworkView({
       </figure>
 
       {model.connections ? (
-        <section ref={stripRef} aria-label="Cifras de la red" className="grid bg-grafito text-humo [grid-template-columns:repeat(auto-fit,minmax(240px,1fr))]">
+        <section ref={stripRef} aria-label={t("Cifras de la red", "Network figures")} className="grid bg-grafito text-humo [grid-template-columns:repeat(auto-fit,minmax(240px,1fr))]">
           <div className="flex flex-col gap-1.5 border-r border-prosa px-7 py-4">
-            <span className="etiqueta text-[11px] text-borde">{topTp?.label} · touchpoint con más {metricNoun}</span>
+            <span className="etiqueta text-[11px] text-borde">{topTp?.label} · {t(`touchpoint con más ${metricNoun}`, `touchpoint with the most ${metricNoun}`)}</span>
             <span className="text-4xl font-semibold leading-none tracking-[-0.02em] tabular-nums text-liquen">
               {((topTp?.avg ?? 0) * 100).toFixed(1)}%
             </span>
             <span className="font-serif text-sm leading-snug text-borde">
-              {metricNoun} promedio entre {entity.plural === "marcas" ? "las marcas" : `los ${entity.plural}`} visibles.
+              {t(
+                `${metricNoun} promedio entre ${entity.plural === "marcas" ? "las marcas" : `los ${entity.plural}`} visibles.`,
+                `Average ${metricNoun} across visible ${entity.en.plural}.`
+              )}
               {model.tpRanking.length > 2
-                ? ` Le siguen ${model.tpRanking[1].label} (${(model.tpRanking[1].avg * 100).toFixed(1)}%) y ${model.tpRanking[2].label} (${(model.tpRanking[2].avg * 100).toFixed(1)}%).`
+                ? t(
+                    ` Le siguen ${model.tpRanking[1].label} (${(model.tpRanking[1].avg * 100).toFixed(1)}%) y ${model.tpRanking[2].label} (${(model.tpRanking[2].avg * 100).toFixed(1)}%).`,
+                    ` Followed by ${model.tpRanking[1].label} (${(model.tpRanking[1].avg * 100).toFixed(1)}%) and ${model.tpRanking[2].label} (${(model.tpRanking[2].avg * 100).toFixed(1)}%).`
+                  )
                 : ""}
             </span>
           </div>
           <div className="flex flex-col gap-1.5 border-r border-prosa px-7 py-4">
-            <span className="etiqueta text-[11px] text-borde">Conexiones destacadas</span>
+            <span className="etiqueta text-[11px] text-borde">{t("Conexiones destacadas", "Featured connections")}</span>
             <span className="text-4xl font-semibold leading-none tracking-[-0.02em] tabular-nums text-liquen">
               {featuredShare.toFixed(0)}%
             </span>
             <span className="font-serif text-sm leading-snug text-borde">
-              {fmtInt(model.featuredTotal)} de {fmtInt(model.connections)} conexiones: el touchpoint pesa 20 % más en la mezcla {entity.feminine ? "de la" : "del"} {entity.singular} que en la mezcla promedio.
+              {t(
+                `${fmtInt(model.featuredTotal)} de ${fmtInt(model.connections)} conexiones: el touchpoint pesa 20 % más en la mezcla ${entity.feminine ? "de la" : "del"} ${entity.singular} que en la mezcla promedio.`,
+                `${fmtInt(model.featuredTotal)} of ${fmtInt(model.connections)} connections: the touchpoint weighs 20% more in the ${entity.en.singular}'s mix than in the average mix.`
+              )}
             </span>
           </div>
           <div className="flex flex-col gap-1.5 px-7 py-4">
             <span className="etiqueta text-[11px] text-borde">
-              {topEntity?.label} · {entity.singular} con más destacadas
+              {topEntity?.label} · {t(`${entity.singular} con más destacadas`, `${entity.en.singular} with the most featured`)}
             </span>
             <span className="text-4xl font-semibold leading-none tracking-[-0.02em] tabular-nums text-liquen">
               {fmtInt(topEntity?.featured ?? 0)}
             </span>
             <span className="font-serif text-sm leading-snug text-borde">
-              touchpoints que pesan 20 % más en su mezcla que en la promedio.
+              {t("touchpoints que pesan 20 % más en su mezcla que en la promedio.", "touchpoints that weigh 20% more in its mix than in the average.")}
             </span>
           </div>
         </section>

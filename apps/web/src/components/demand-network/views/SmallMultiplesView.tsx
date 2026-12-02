@@ -7,6 +7,8 @@ import { useMemo, useState } from "react";
 
 import NetworkFigure, { METRIC_NOUN, METRIC_UNIT, Segmented } from "./NetworkFigure";
 import { buildEntityTable, isHighlighted, pct1 } from "./entityTable";
+import { useLang } from "../../../lib/i18n";
+
 import type { DNLink, DNMetric, DNNode } from "./types";
 
 const MAX_CARDS = 24;
@@ -28,6 +30,8 @@ export default function SmallMultiplesView({
   entitySingular: string;
   source: string;
 }) {
+  const { t, lang } = useLang();
+  const noun = METRIC_NOUN[lang][metricMode];
   const [topN, setTopN] = useState(5);
   const table = useMemo(() => buildEntityTable(nodes, links, metricMode), [links, metricMode, nodes]);
   const tpLabel = useMemo(() => new Map(table.cols.map((c) => [c.id, c.label])), [table.cols]);
@@ -47,14 +51,19 @@ export default function SmallMultiplesView({
 
   return (
     <NetworkFigure
-      label={`Gráfica 1 · ${METRIC_UNIT[metricMode]}`}
-      title={`Touchpoints principales por ${entitySingular}`}
-      note={`Una tarjeta por ${entitySingular}, misma escala en todas. Verde: el touchpoint con más ${METRIC_NOUN[metricMode]} en cada tarjeta.${
-        table.rows.length > MAX_CARDS ? ` Se muestran las ${MAX_CARDS} con más ${METRIC_NOUN[metricMode]} de ${table.rows.length}.` : ""
-      }`}
+      label={t(`Gráfica 1 · ${METRIC_UNIT.es[metricMode]}`, `Chart 1 · ${METRIC_UNIT.en[metricMode]}`)}
+      title={t(`Touchpoints principales por ${entitySingular}`, `Top touchpoints by ${entitySingular}`)}
+      note={t(
+        `Una tarjeta por ${entitySingular}, misma escala en todas. Verde: el touchpoint con más ${noun} en cada tarjeta.${
+          table.rows.length > MAX_CARDS ? ` Se muestran las ${MAX_CARDS} con más ${noun} de ${table.rows.length}.` : ""
+        }`,
+        `One card per ${entitySingular}, same scale in all. Green: the touchpoint with the most ${noun} in each card.${
+          table.rows.length > MAX_CARDS ? ` Showing the ${MAX_CARDS} with the most ${noun} out of ${table.rows.length}.` : ""
+        }`
+      )}
       actions={
         <Segmented
-          label="Mostrar"
+          label={t("Mostrar", "Show")}
           value={topN}
           options={[
             { value: 5, label: "Top 5" },
@@ -96,7 +105,7 @@ export default function SmallMultiplesView({
           })}
         </div>
       ) : (
-        <p className="font-serif text-sm text-gris">No hay conexiones con datos para esta selección.</p>
+        <p className="font-serif text-sm text-gris">{t("No hay conexiones con datos para esta selección.", "No connections with data for this selection.")}</p>
       )}
     </NetworkFigure>
   );

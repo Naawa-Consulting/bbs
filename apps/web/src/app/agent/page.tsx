@@ -15,26 +15,44 @@ import {
 } from "../../lib/api";
 import { useScope } from "../../components/layout/ScopeProvider";
 import type { AgentChartSpec, AgentConversation, AgentMessage } from "../../lib/types";
+import { localeOf, pick, useLang, type Lang } from "../../lib/i18n";
 
-const SERIES_COLORS = ["#2E7D55", "#9AAE45", "#B4693F", "#455F51", "#222623"];
+// Orden fijo de series del sistema; los textos en color usan los tonos de texto de la marca.
+const SERIES_COLORS = ["#2E7D55", "#9AAE45", "#B4693F", "#C8C8C2", "#222623"];
+const TEXT_COLORS = ["#2E7D55", "#66752A", "#8F5334", "#6E6E68", "#222623"];
 
-const EXAMPLES = [
-  "¿Qué sector convierte mejor de awareness a consideración?",
-  "Compara el NPS por año de mi sector actual",
-  "¿Qué touchpoints tienen más recall en Retail & Commerce?",
-];
+const EXAMPLES: Record<Lang, string[]> = {
+  es: [
+    "¿Qué sector convierte mejor de awareness a consideración?",
+    "Compara el NPS por año de mi sector actual",
+    "¿Qué touchpoints tienen más recall en Retail & Commerce?",
+  ],
+  en: [
+    "Which sector converts best from awareness to consideration?",
+    "Compare NPS by year for my current sector",
+    "Which touchpoints have the highest recall in Retail & Commerce?",
+  ],
+};
+
+// El servidor guarda «New chat» como título provisional hasta el primer mensaje.
+function displayTitle(title: string | null | undefined, lang: Lang) {
+  const clean = (title || "").trim();
+  if (!clean || clean === "New chat") return pick(lang, "Nueva conversación", "New conversation");
+  return clean;
+}
 
 /** «Hoy, 10:42», «Ayer, 18:05» o «9 de septiembre de 2026». */
-function formatWhen(iso: string) {
+function formatWhen(iso: string, lang: Lang) {
+  const locale = localeOf(lang);
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
   const today = new Date();
   const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((startOf(today) - startOf(date)) / 86_400_000);
-  const time = date.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
-  if (days === 0) return `Hoy, ${time}`;
-  if (days === 1) return `Ayer, ${time}`;
-  return date.toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
+  const time = date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+  if (days === 0) return pick(lang, `Hoy, ${time}`, `Today, ${time}`);
+  if (days === 1) return pick(lang, `Ayer, ${time}`, `Yesterday, ${time}`);
+  return date.toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" });
 }
 
 /** Negritas: «**texto**» y la etiqueta corta al inicio de un párrafo («Hallazgo clave:»). */
@@ -69,13 +87,22 @@ function renderAssistantText(content: string) {
   });
 }
 
-function renderChartSpec(spec: AgentChartSpec) {
+/** «2019–2026»: años del eje de la gráfica si son años; si no, los del alcance disponible. */
+function yearsRange(spec: AgentChartSpec, scopeYears: string[]) {
+  const fromAxis = (spec.x || []).filter((x) => /^(19|20)\d{2}$/.test(String(x)));
+  const years = (fromAxis.length ? fromAxis : scopeYears).map(String).sort();
+  if (!years.length) return "";
+  return years[0] === years[years.length - 1] ? ` ${years[0]}` : ` ${years[0]}–${years[years.length - 1]}`;
+}
+
+function renderChartSpec(spec: AgentChartSpec, lang: Lang, scopeYears: string[]) {
+  const range = yearsRange(spec, scopeYears);
   const frame = (content: ReactNode) => (
     <figure className="m-0 flex flex-col gap-2 border border-filete p-6">
-      <span className="etiqueta text-[11px]">Gráfica{spec.y_label ? ` · ${spec.y_label}` : ""}</span>
-      {spec.title ? <h2 className="m-0 mb-2 text-xl font-medium leading-snug">{spec.title}</h2> : null}
+      <span className="etiqueta text-[11px]">{pick(lang, "Gráfica", "Chart")}{spec.y_label ? ` · ${spec.y_label}` : ""}</span>
+      {spec.title ? <h2 className="m-0 mb-2 text-[28px] font-medium leading-tight tracking-[-0.01em]">{spec.title}</h2> : null}
       {content}
-      <p className="m-0 mt-2 font-serif text-[13px] text-gris">Fuente: BBS, base consolidada de estudios.</p>
+      <p className="m-0 mt-2 font-serif text-[13px] text-gris">{pick(lang, `Fuente: BBS, base consolidada de estudios${range}.`, `Source: BBS, consolidated study base${range}.`)}</p>
     </figure>
   );
 
@@ -109,12 +136,24 @@ function renderChartSpec(spec: AgentChartSpec) {
   }
 
   const axisText = { color: "#6E6E68", fontSize: 12, fontFamily: "inherit" };
+  const multi = (spec.series || []).length > 1;
   const option = {
     color: SERIES_COLORS,
     textStyle: { fontFamily: "League Spartan, Arial, sans-serif" },
-    tooltip: { trigger: "axis", borderRadius: 0, borderColor: "#E2E2DC" },
-    grid: { left: 44, right: 20, top: (spec.series || []).length > 1 ? 36 : 16, bottom: 40 },
-    legend: (spec.series || []).length > 1 ? { top: 0, icon: "rect", itemWidth: 12, itemHeight: 12, textStyle: axisText } : undefined,
+    // Tooltip con los tokens de la marca (sin el estilo por defecto de ECharts).
+    tooltip: {
+      trigger: "axis",
+      backgroundColor: "#FFFFFF",
+      borderColor: "#C8C8C2",
+      borderWidth: 1,
+      borderRadius: 0,
+      padding: [8, 12],
+      extraCssText: "box-shadow:none;",
+      textStyle: { color: "#1C2B21", fontSize: 13, fontFamily: "League Spartan, Arial, sans-serif" },
+      axisPointer: { type: "line", lineStyle: { color: "#C8C8C2" } },
+    },
+    // Sin leyenda flotante: con varias series, cada una lleva su nombre como etiqueta directa al final.
+    grid: { left: 44, right: multi ? 140 : 20, top: 16, bottom: 40 },
     xAxis: {
       type: "category",
       data: spec.x || [],
@@ -127,20 +166,39 @@ function renderChartSpec(spec: AgentChartSpec) {
       axisLabel: { ...axisText, formatter: "{value}%" },
       splitLine: { lineStyle: { color: "#F0F0EC" } },
     },
-    series: (spec.series || []).map((series) => ({
+    series: (spec.series || []).map((series, i) => ({
       name: series.name,
       type: spec.type,
       data: series.data,
       symbolSize: 7,
       lineStyle: { width: 2.5 },
       barMaxWidth: spec.type === "bar" ? 26 : undefined,
+      endLabel:
+        multi && spec.type === "line"
+          ? { show: true, formatter: "{a}", color: TEXT_COLORS[i % TEXT_COLORS.length], fontSize: 12, fontWeight: 600 }
+          : undefined,
+      label:
+        multi && spec.type === "bar"
+          ? { show: true, position: "top", formatter: "{a}", color: TEXT_COLORS[i % TEXT_COLORS.length], fontSize: 11 }
+          : undefined,
     })),
   };
   return frame(<ReactECharts option={option} style={{ width: "100%", height: 280 }} notMerge lazyUpdate />);
 }
 
 export default function AgentPage() {
-  const { scope } = useScope();
+  const { scope, dateOptions } = useScope();
+  // Años para la fuente de las gráficas: los elegidos en la Scope Bar o, si no hay, los disponibles.
+  const scopeYears = useMemo(() => {
+    if (scope.years.length) return scope.years;
+    const set = new Set<string>();
+    for (const value of dateOptions.quarters) {
+      const match = String(value).match(/(19|20)\d{2}/);
+      if (match) set.add(match[0]);
+    }
+    return Array.from(set);
+  }, [dateOptions.quarters, scope.years]);
+  const { t, lang } = useLang();
   const [conversations, setConversations] = useState<AgentConversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<AgentMessage[]>([]);
@@ -156,7 +214,13 @@ export default function AgentPage() {
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const pendingLabels = useMemo(() => ["Pensando…", "Analizando los datos…", "Preparando la respuesta…"], []);
+  const pendingLabels = useMemo(
+    () =>
+      lang === "en"
+        ? ["Thinking…", "Analyzing the data…", "Preparing the answer…"]
+        : ["Pensando…", "Analizando los datos…", "Preparando la respuesta…"],
+    [lang]
+  );
 
   function scrollMessagesToBottom(behavior: ScrollBehavior = "smooth") {
     if (messagesContainerRef.current) {
@@ -195,7 +259,7 @@ export default function AgentPage() {
     const result = await getAgentConversationsDetailed();
     setLoadingConversations(false);
     if (!result.ok) {
-      setError((result.data as { detail?: string } | null)?.detail || result.error || "No se pudieron cargar las conversaciones.");
+      setError((result.data as { detail?: string } | null)?.detail || result.error || t("No se pudieron cargar las conversaciones.", "Could not load conversations."));
       return;
     }
     const items = Array.isArray((result.data as { items?: unknown[] } | null)?.items)
@@ -213,7 +277,7 @@ export default function AgentPage() {
     const result = await getAgentMessagesDetailed(conversationId);
     setLoadingMessages(false);
     if (!result.ok) {
-      setError((result.data as { detail?: string } | null)?.detail || result.error || "No se pudieron cargar los mensajes.");
+      setError((result.data as { detail?: string } | null)?.detail || result.error || t("No se pudieron cargar los mensajes.", "Could not load messages."));
       return;
     }
     const items = Array.isArray((result.data as { items?: unknown[] } | null)?.items)
@@ -267,7 +331,7 @@ export default function AgentPage() {
   async function handleNewConversation() {
     const result = await createAgentConversationDetailed({});
     if (!result.ok) {
-      setError((result.data as { detail?: string } | null)?.detail || result.error || "No se pudo crear la conversación.");
+      setError((result.data as { detail?: string } | null)?.detail || result.error || t("No se pudo crear la conversación.", "Could not create the conversation."));
       return;
     }
     const conversation = ((result.data as { conversation?: AgentConversation } | null)?.conversation || null) as
@@ -282,10 +346,12 @@ export default function AgentPage() {
 
   async function handleDeleteConversation(id: string) {
     const conversation = conversations.find((conv) => conv.id === id);
-    if (!window.confirm(`¿Eliminar «${conversation?.title || "Nueva conversación"}»? No se puede deshacer.`)) return;
+    const title = displayTitle(conversation?.title, lang);
+    const confirmText = t(`¿Eliminar «${title}»? No se puede deshacer.`, `Delete "${title}"? This cannot be undone.`);
+    if (!window.confirm(confirmText)) return;
     const result = await deleteAgentConversationDetailed(id);
     if (!result.ok) {
-      setError((result.data as { detail?: string } | null)?.detail || result.error || "No se pudo eliminar la conversación.");
+      setError((result.data as { detail?: string } | null)?.detail || result.error || t("No se pudo eliminar la conversación.", "Could not delete the conversation."));
       return;
     }
     const next = conversations.filter((conv) => conv.id !== id);
@@ -331,7 +397,7 @@ export default function AgentPage() {
     setSending(false);
 
     if (!result.ok) {
-      setError((result.data as { detail?: string } | null)?.detail || result.error || "No se pudo enviar el mensaje.");
+      setError((result.data as { detail?: string } | null)?.detail || result.error || t("No se pudo enviar el mensaje.", "Could not send the message."));
       setMessages((prev) => prev.filter((msg) => msg.id !== optimisticUserMessage.id));
       setInput(userText);
       return;
@@ -360,25 +426,25 @@ export default function AgentPage() {
     // (Con flex-wrap la fila tomaría el alto de su contenido, no el de la ventana.)
     <div className="flex flex-wrap items-stretch gap-8 lg:h-[calc(100vh-190px)] lg:min-h-[560px] lg:flex-nowrap">
       <aside
-        aria-label="Conversaciones"
+        aria-label={t("Conversaciones", "Conversations")}
         className="flex max-h-[420px] min-h-0 min-w-0 flex-[1_1_280px] flex-col border-t border-tinta lg:max-h-none lg:max-w-[360px]"
       >
         <div className="flex items-center justify-between py-3.5">
-          <span className="etiqueta text-[11px]">Conversaciones</span>
+          <span className="etiqueta text-[11px]">{t("Conversaciones", "Conversations")}</span>
           <button
             type="button"
             onClick={handleNewConversation}
             className="min-h-[36px] bg-marca px-3 text-sm font-medium text-white hover:bg-tinta"
           >
-            Nueva
+            {t("Nueva", "New")}
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {loadingConversations && !conversations.length ? (
-            <p className="m-0 px-4 py-3 font-serif text-sm text-gris">Cargando conversaciones…</p>
+            <p className="m-0 px-4 py-3 font-serif text-sm text-gris">{t("Cargando conversaciones…", "Loading conversations…")}</p>
           ) : null}
           {!loadingConversations && !conversations.length ? (
-            <p className="m-0 border border-dashed border-borde px-4 py-4 font-serif text-sm text-gris">Aún no hay conversaciones.</p>
+            <p className="m-0 border border-dashed border-borde px-4 py-4 font-serif text-sm text-gris">{t("Aún no hay conversaciones.", "No conversations yet.")}</p>
           ) : null}
           {conversations.map((conversation) => {
             const active = conversation.id === activeConversationId;
@@ -394,17 +460,20 @@ export default function AgentPage() {
                   className="flex min-w-0 flex-1 flex-col gap-1 px-4 py-3.5 text-left"
                 >
                   <span className={`truncate text-[15px] text-tinta ${active ? "font-semibold" : "font-medium"}`}>
-                    {conversation.title || "Nueva conversación"}
+                    {displayTitle(conversation.title, lang)}
                   </span>
-                  <span className={`text-xs ${active ? "text-marca" : "text-gris"}`}>{formatWhen(conversation.last_message_at)}</span>
+                  <span className={`text-xs ${active ? "text-marca" : "text-gris"}`}>{formatWhen(conversation.last_message_at, lang)}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleDeleteConversation(conversation.id)}
-                  aria-label={`Eliminar ${conversation.title || "conversación"}`}
+                  aria-label={t(
+                    `Eliminar ${displayTitle(conversation.title, lang)}`,
+                    `Delete ${displayTitle(conversation.title, lang)}`
+                  )}
                   className="mr-2 mt-3 px-2 py-1 text-xs text-gris opacity-0 hover:text-terracota focus:opacity-100 group-hover:opacity-100"
                 >
-                  Eliminar
+                  {t("Eliminar", "Delete")}
                 </button>
               </div>
             );
@@ -413,33 +482,36 @@ export default function AgentPage() {
       </aside>
 
       <section
-        aria-label="Conversación"
+        aria-label={t("Conversación", "Conversation")}
         className="flex min-h-[560px] min-w-0 flex-[999_1_640px] flex-col gap-6 border border-filete bg-white p-6 sm:p-8 max-lg:h-[85vh] lg:min-h-0"
       >
         <div className="flex flex-col gap-1.5 border-b border-filete pb-5">
           <h1 className="m-0 text-[28px] font-medium leading-[1.15] tracking-[-0.01em]">
-            {activeConversation?.title || "Agente"}
+            {activeConversation ? displayTitle(activeConversation.title, lang) : t("Agente", "Agent")}
           </h1>
           <p className="m-0 font-serif text-sm text-gris">
-            El agente responde solo con datos de BBS dentro de tu alcance. Verifica las cifras importantes antes de compartirlas.
+            {t(
+              "El agente responde solo con datos de BBS dentro de tu alcance. Verifica las cifras importantes antes de compartirlas.",
+              "The agent answers only with BBS data within your scope. Double-check key figures before sharing them."
+            )}
           </p>
         </div>
 
         <div ref={messagesContainerRef} className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto pr-1" aria-live="polite">
           {!activeConversationId && !loadingConversations ? (
             <div className="flex flex-col items-start gap-3">
-              <p className="m-0 font-serif text-[17px] text-prosa">Crea una conversación para empezar.</p>
+              <p className="m-0 font-serif text-[17px] text-prosa">{t("Crea una conversación para empezar.", "Create a conversation to get started.")}</p>
               <button type="button" onClick={handleNewConversation} className="min-h-[40px] bg-marca px-4 text-sm font-medium text-white hover:bg-tinta">
-                Nueva conversación
+                {t("Nueva conversación", "New conversation")}
               </button>
             </div>
           ) : null}
-          {loadingMessages ? <p className="m-0 font-serif text-sm text-gris">Cargando mensajes…</p> : null}
+          {loadingMessages ? <p className="m-0 font-serif text-sm text-gris">{t("Cargando mensajes…", "Loading messages…")}</p> : null}
           {activeConversationId && !loadingMessages && !messages.length ? (
             <div className="flex flex-col gap-3">
-              <span className="etiqueta text-[11px]">Prueba con</span>
+              <span className="etiqueta text-[11px]">{t("Prueba con", "Try asking")}</span>
               <div className="flex flex-wrap gap-2">
-                {EXAMPLES.map((text) => (
+                {EXAMPLES[lang].map((text) => (
                   <button
                     key={text}
                     type="button"
@@ -467,7 +539,7 @@ export default function AgentPage() {
                 <img src="/brand/naawa-logo.svg" alt="" width={28} height={9} className="mt-2 block h-auto w-7 shrink-0" />
                 <div className="flex min-w-0 flex-1 flex-col gap-4">
                   {renderAssistantText(text)}
-                  {msg.chart_spec && !typing ? renderChartSpec(msg.chart_spec) : null}
+                  {msg.chart_spec && !typing ? renderChartSpec(msg.chart_spec, lang, scopeYears) : null}
                 </div>
               </div>
             );
@@ -497,7 +569,7 @@ export default function AgentPage() {
           }}
         >
           <label htmlFor="pregunta" className="sr-only">
-            Pregunta al agente
+            {t("Pregunta al agente", "Ask the agent")}
           </label>
           <textarea
             id="pregunta"
@@ -510,7 +582,10 @@ export default function AgentPage() {
                 void handleSend();
               }
             }}
-            placeholder="Pregunta sobre Journey, Network, Tendencias o benchmarks…"
+            placeholder={t(
+              "Pregunta sobre Journey, Network, Tendencias o benchmarks…",
+              "Ask about Journey, Network, Trends or benchmarks…"
+            )}
             rows={2}
             className="min-w-0 flex-1 resize-none border-0 bg-white px-4 py-3.5 font-serif text-base text-tinta outline-none placeholder:text-gris disabled:bg-humo"
             disabled={!activeConversationId || sending}
@@ -520,7 +595,7 @@ export default function AgentPage() {
             disabled={!activeConversationId || !input.trim() || sending}
             className="min-w-[112px] border-0 bg-marca text-[15px] font-semibold text-white hover:bg-tinta disabled:bg-borde"
           >
-            {sending ? "Enviando…" : "Preguntar"}
+            {sending ? t("Enviando…", "Sending…") : t("Preguntar", "Ask")}
           </button>
         </form>
       </section>

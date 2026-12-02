@@ -21,7 +21,8 @@ import type { JourneyInsight } from "../../features/journey/insights/generateJou
 import { buildJourneyHeatmap } from "../../features/journey/heatmap/buildJourneyHeatmap";
 import FocusPicker from "../../features/journey/components/FocusPicker";
 import type { JourneyModel } from "../../features/journey/data/journeySchema";
-import { pctEs, pts, signedPts, stageNameEs } from "../../features/journey/data/stageNames";
+import { pctEs, pts, signedPts, stageName } from "../../features/journey/data/stageNames";
+import { pick, useLang, type Lang } from "../../lib/i18n";
 
 type TableRow = {
   [key: string]: unknown;
@@ -84,17 +85,21 @@ const hierarchyFieldByLevel: Record<JourneyHierarchyLevel, keyof Pick<TableRow, 
     category: "category",
   };
 
-const hierarchyPluralByLevel: Record<JourneyHierarchyLevel, string> = {
-  sector: "sectores",
-  subsector: "subsectores",
-  category: "categorías",
+const hierarchyPluralByLevel: Record<JourneyHierarchyLevel, { es: string; en: string }> = {
+  sector: { es: "sectores", en: "sectors" },
+  subsector: { es: "subsectores", en: "subsectors" },
+  category: { es: "categorías", en: "categories" },
 };
 
-const hierarchySingularByLevel: Record<JourneyHierarchyLevel, string> = {
-  sector: "sector",
-  subsector: "subsector",
-  category: "categoría",
+const hierarchySingularByLevel: Record<JourneyHierarchyLevel, { es: string; en: string }> = {
+  sector: { es: "sector", en: "sector" },
+  subsector: { es: "subsector", en: "subsector" },
+  category: { es: "categoría", en: "category" },
 };
+
+type LocalizedText = { es: string; en: string };
+/** Mensaje de error: el `detail` del backend tal cual, o un texto propio en los dos idiomas. */
+type StatusMessage = string | LocalizedText | null;
 
 const SELECTION_BENCH_KEY = "__benchmark_selection__";
 const GLOBAL_BENCH_KEY = "__benchmark_global__";
@@ -205,8 +210,10 @@ function aggregateJourneyRowsByLevel(rows: TableRow[], level: JourneyHierarchyLe
 
 const buildBenchmarkOnlyInsights = (
   selectionModel: JourneyModel,
-  globalModel: JourneyModel
+  globalModel: JourneyModel,
+  lang: Lang
 ): JourneyInsight[] => {
+  const sn = (stage: string) => stageName(stage, lang);
   const totalStudies = new Set(selectionModel.rows.map((row) => row.studyId)).size;
   const selectionStageMap = new Map(
     selectionModel.benchmarkStageAggregates.stageAggregates.map((stage) => [stage.stage, stage])
@@ -253,12 +260,22 @@ const buildBenchmarkOnlyInsights = (
   return [
     {
       id: "drop-benchmark-selection-vs-global",
-      title: "Salida entre etapas",
+      title: pick(lang, "Salida entre etapas", "Drop-off between stages"),
       description: biggestDrop
-        ? `De ${stageNameEs(biggestDrop.fromStage)} a ${stageNameEs(biggestDrop.toStage)} salen ${pts(biggestDrop.dropAbs)} de la base${
-            typeof biggestDropBench === "number" ? `; en el benchmark global salen ${pts(biggestDropBench)}` : ""
-          }.`
-        : "No hay información suficiente para calcular salidas entre etapas.",
+        ? pick(
+            lang,
+            `De ${sn(biggestDrop.fromStage)} a ${sn(biggestDrop.toStage)} salen ${pts(biggestDrop.dropAbs)} de la base${
+              typeof biggestDropBench === "number" ? `; en el benchmark global salen ${pts(biggestDropBench)}` : ""
+            }.`,
+            `From ${sn(biggestDrop.fromStage)} to ${sn(biggestDrop.toStage)}, ${pts(biggestDrop.dropAbs)} of the base drops off${
+              typeof biggestDropBench === "number" ? `; in the global benchmark, ${pts(biggestDropBench)} drops off` : ""
+            }.`
+          )
+        : pick(
+            lang,
+            "No hay información suficiente para calcular salidas entre etapas.",
+            "Not enough information to calculate drop-offs between stages."
+          ),
       severity: "warning",
       relatedLink: biggestDrop ? { fromStage: biggestDrop.fromStage, toStage: biggestDrop.toStage } : undefined,
       coverage: {
@@ -281,10 +298,18 @@ const buildBenchmarkOnlyInsights = (
     },
     {
       id: "stage-strength-benchmark-selection-vs-global",
-      title: "Fortaleza frente al benchmark",
+      title: pick(lang, "Fortaleza frente al benchmark", "Strength vs. benchmark"),
       description: strongestStage
-        ? `${stageNameEs(strongestStage.stage)} está ${signedPts(strongestStage.delta)} frente al benchmark global.`
-        : "No hay información suficiente para identificar una fortaleza.",
+        ? pick(
+            lang,
+            `${sn(strongestStage.stage)} está ${signedPts(strongestStage.delta)} frente al benchmark global.`,
+            `${sn(strongestStage.stage)} is ${signedPts(strongestStage.delta)} vs. the global benchmark.`
+          )
+        : pick(
+            lang,
+            "No hay información suficiente para identificar una fortaleza.",
+            "Not enough information to identify a strength."
+          ),
       severity: "positive",
       relatedStage: strongestStage?.stage as JourneyInsight["relatedStage"],
       coverage: {
@@ -306,10 +331,18 @@ const buildBenchmarkOnlyInsights = (
     },
     {
       id: "stage-opportunity-benchmark-selection-vs-global",
-      title: "Oportunidad frente al benchmark",
+      title: pick(lang, "Oportunidad frente al benchmark", "Opportunity vs. benchmark"),
       description: weakestStage
-        ? `${stageNameEs(weakestStage.stage)} está ${signedPts(weakestStage.delta)} frente al benchmark global.`
-        : "No hay información suficiente para identificar una oportunidad.",
+        ? pick(
+            lang,
+            `${sn(weakestStage.stage)} está ${signedPts(weakestStage.delta)} frente al benchmark global.`,
+            `${sn(weakestStage.stage)} is ${signedPts(weakestStage.delta)} vs. the global benchmark.`
+          )
+        : pick(
+            lang,
+            "No hay información suficiente para identificar una oportunidad.",
+            "Not enough information to identify an opportunity."
+          ),
       severity: "warning",
       relatedStage: weakestStage?.stage as JourneyInsight["relatedStage"],
       coverage: {
@@ -334,8 +367,12 @@ const buildBenchmarkOnlyInsights = (
       title: "CSAT",
       description:
         typeof csatSelection === "number" && typeof csatGlobal === "number"
-          ? `CSAT de ${pctEs(csatSelection)}, ${signedPts(csatSelection - csatGlobal)} frente al benchmark global.`
-          : "CSAT no disponible para comparar.",
+          ? pick(
+              lang,
+              `CSAT de ${pctEs(csatSelection)}, ${signedPts(csatSelection - csatGlobal)} frente al benchmark global.`,
+              `CSAT of ${pctEs(csatSelection)}, ${signedPts(csatSelection - csatGlobal)} vs. the global benchmark.`
+            )
+          : pick(lang, "CSAT no disponible para comparar.", "CSAT not available for comparison."),
       severity:
         typeof csatSelection === "number" && typeof csatGlobal === "number" && csatSelection - csatGlobal < 0
           ? "warning"
@@ -357,8 +394,12 @@ const buildBenchmarkOnlyInsights = (
       title: "NPS",
       description:
         typeof npsSelection === "number" && typeof npsGlobal === "number"
-          ? `NPS de ${pctEs(npsSelection)}, ${signedPts(npsSelection - npsGlobal)} frente al benchmark global.`
-          : "NPS no disponible para comparar.",
+          ? pick(
+              lang,
+              `NPS de ${pctEs(npsSelection)}, ${signedPts(npsSelection - npsGlobal)} frente al benchmark global.`,
+              `NPS of ${pctEs(npsSelection)}, ${signedPts(npsSelection - npsGlobal)} vs. the global benchmark.`
+            )
+          : pick(lang, "NPS no disponible para comparar.", "NPS not available for comparison."),
       severity:
         typeof npsSelection === "number" && typeof npsGlobal === "number" && npsSelection - npsGlobal < 0
           ? "warning"
@@ -383,6 +424,7 @@ export default function JourneyPage() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { scope, setScope, dateOptions } = useScope();
+  const { t, lang } = useLang();
 
   const advancedOpen = searchParams.get("scope_advanced") === "1";
   const [advancedSlot, setAdvancedSlot] = useState<HTMLElement | null>(null);
@@ -395,9 +437,9 @@ export default function JourneyPage() {
   const [coreLoading, setCoreLoading] = useState(false);
   const [selectionLoading, setSelectionLoading] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [coreMessage, setCoreMessage] = useState<string | null>(null);
-  const [selectionMessage, setSelectionMessage] = useState<string | null>(null);
-  const [detailMessage, setDetailMessage] = useState<string | null>(null);
+  const [coreMessage, setCoreMessage] = useState<StatusMessage>(null);
+  const [selectionMessage, setSelectionMessage] = useState<StatusMessage>(null);
+  const [detailMessage, setDetailMessage] = useState<StatusMessage>(null);
   const [benchmarkMode, setBenchmarkMode] = useState<"selection" | "global">("selection");
   const [brandsEnabled, setBrandsEnabled] = useState(false);
   const [canToggleBrands, setCanToggleBrands] = useState(true);
@@ -670,7 +712,9 @@ export default function JourneyPage() {
     [hierarchyRows, includeAdAwareness, modelFilters]
   );
 
-  const benchmarkLabel = benchmarkMode === "global" ? "Benchmark global" : "Benchmark de la selección";
+  const selectionBenchName = t("Benchmark de la selección", "Selection benchmark");
+  const globalBenchName = t("Benchmark global", "Global benchmark");
+  const benchmarkLabel = benchmarkMode === "global" ? globalBenchName : selectionBenchName;
   const journeyModel = benchmarkMode === "global" ? globalBenchmarkJourneyModel : selectionJourneyModel;
   const nonBrandJourneyModel = hierarchyJourneyModel;
   const nonBrandEntityNamesByJourneyIndex = useMemo(() => {
@@ -699,21 +743,21 @@ export default function JourneyPage() {
     () =>
       toFlowEntity(
         SELECTION_BENCH_KEY,
-        "Benchmark de la selección",
+        selectionBenchName,
         selectionJourneyModel.benchmarkStageAggregates,
         selectionJourneyModel.benchmarkJourneyIndex.value
       ),
-    [selectionJourneyModel]
+    [selectionBenchName, selectionJourneyModel]
   );
   const globalBenchEntity = useMemo(
     () =>
       toFlowEntity(
         GLOBAL_BENCH_KEY,
-        "Benchmark global",
+        globalBenchName,
         globalBenchmarkJourneyModel.benchmarkStageAggregates,
         globalBenchmarkJourneyModel.benchmarkJourneyIndex.value
       ),
-    [globalBenchmarkJourneyModel]
+    [globalBenchName, globalBenchmarkJourneyModel]
   );
   const flowBenchEntity = benchmarkMode === "global" ? globalBenchEntity : selectionBenchEntity;
 
@@ -761,16 +805,17 @@ export default function JourneyPage() {
     flowReference?.key === GLOBAL_BENCH_KEY ? "global" : flowReference?.key === SELECTION_BENCH_KEY ? "bench" : flowReference?.name ?? "";
   const flowReferenceLong =
     flowReference?.key === GLOBAL_BENCH_KEY
-      ? "benchmark global"
+      ? t("benchmark global", "global benchmark")
       : flowReference?.key === SELECTION_BENCH_KEY
         ? "benchmark"
         : flowReference?.name ?? "";
-  const flowLevelPlural = brandsEnabled ? "marcas" : hierarchyPluralByLevel[hierarchyLevel];
+  const flowLevelPlural = brandsEnabled ? t("marcas", "brands") : hierarchyPluralByLevel[hierarchyLevel][lang];
   const focusEntityName = flowCandidates.some((entity) => entity.key === flowFocus.key) ? flowFocus.name : null;
   const compareEntityName =
     flowReference && flowCandidates.some((entity) => entity.key === flowReference.key) ? flowReference.name : null;
 
   const pickerOptions = useMemo(() => {
+    const levelPluralLabel = hierarchyPluralByLevel[hierarchyLevel][lang];
     const nameCount = new Map<string, number>();
     for (const entity of flowCandidates) nameCount.set(entity.name, (nameCount.get(entity.name) ?? 0) + 1);
     return [
@@ -781,11 +826,13 @@ export default function JourneyPage() {
         name: entity.name,
         rank: i + 1,
         detail: entity.index == null ? "—" : String(Math.round(entity.index)),
-        group: brandsEnabled ? "Marcas por Journey Index" : `${hierarchyPluralByLevel[hierarchyLevel][0].toUpperCase()}${hierarchyPluralByLevel[hierarchyLevel].slice(1)} por Journey Index`,
+        group: brandsEnabled
+          ? pick(lang, "Marcas por Journey Index", "Brands by Journey Index")
+          : `${levelPluralLabel[0].toUpperCase()}${levelPluralLabel.slice(1)} ${pick(lang, "por Journey Index", "by Journey Index")}`,
         duplicate: (nameCount.get(entity.name) ?? 0) > 1,
       })),
     ];
-  }, [brandsEnabled, flowCandidates, globalBenchEntity.name, hierarchyLevel, selectionBenchEntity.name]);
+  }, [brandsEnabled, flowCandidates, globalBenchEntity.name, hierarchyLevel, lang, selectionBenchEntity.name]);
 
   const scopeYears = useMemo(() => {
     if (scope.years.length) return scope.years;
@@ -802,14 +849,25 @@ export default function JourneyPage() {
       : `${scopeYears[0]}–${scopeYears[scopeYears.length - 1]}`
     : "";
   const scopeDescription = [
-    scope.category || scope.subsector || scope.sector || "Todos los sectores",
-    scope.gender.length ? scope.gender.join(", ") : "ambos géneros",
-    scope.nse.length ? `NSE ${scope.nse.join(", ")}` : "todos los NSE",
+    scope.category || scope.subsector || scope.sector || t("Todos los sectores", "All sectors"),
+    scope.gender.length ? scope.gender.join(", ") : t("ambos géneros", "both genders"),
+    scope.nse.length ? `NSE ${scope.nse.join(", ")}` : t("todos los NSE", "all NSE levels"),
     yearsText,
   ]
     .filter(Boolean)
     .join(", ");
-  const sourceText = `Fuente: BBS, base consolidada de estudios${yearsText ? ` ${yearsText}` : ""}. Paso crítico: la conversión con mayor desventaja frente al benchmark.`;
+  const sourceBase = t(
+    `Fuente: BBS, base consolidada de estudios${yearsText ? ` ${yearsText}` : ""}.`,
+    `Source: BBS, consolidated study base${yearsText ? ` ${yearsText}` : ""}.`
+  );
+  const sourceText = `${sourceBase} ${t(
+    "Paso crítico: la conversión con mayor desventaja frente al benchmark.",
+    "Critical step: the conversion with the largest gap below the benchmark."
+  )}`;
+  const heatmapSourceText = `${sourceBase} ${t(
+    "La escala de color se calcula por columna.",
+    "The color scale is calculated by column."
+  )}`;
 
   const journeyHeatmap = useMemo(() => {
     const t0 = performance.now();
@@ -832,6 +890,7 @@ export default function JourneyPage() {
         },
         selectionBenchmarkSampleN: computeModelSampleN(selectionJourneyModel),
         globalBenchmarkSampleN: computeRowsSampleN(globalBenchmarkRows),
+        lang,
       }
     );
     if (process.env.NODE_ENV !== "production") {
@@ -844,6 +903,7 @@ export default function JourneyPage() {
     brandsEnabled,
     globalBenchmarkJourneyModel,
     journeyModel,
+    lang,
     nonBrandEntityNamesByJourneyIndex,
     nonBrandJourneyModel,
     selectedBrands,
@@ -868,7 +928,7 @@ export default function JourneyPage() {
       }
       // Foco en un benchmark (el predeterminado): los hallazgos leen la selección frente al global.
       if (focusIsBenchmark) {
-        setInsightsState(buildBenchmarkOnlyInsights(selectionJourneyModel, globalBenchmarkJourneyModel));
+        setInsightsState(buildBenchmarkOnlyInsights(selectionJourneyModel, globalBenchmarkJourneyModel, lang));
         return;
       }
       if (!brandsEnabled) {
@@ -888,12 +948,13 @@ export default function JourneyPage() {
             maxItems: 50,
             focusBrandName: selectedForInsights,
             compareBrandName: compareEntityName,
+            lang,
           }
         );
         if (hierarchyInsights.length) {
           setInsightsState(hierarchyInsights);
         } else {
-          setInsightsState(buildBenchmarkOnlyInsights(selectionJourneyModel, globalBenchmarkJourneyModel));
+          setInsightsState(buildBenchmarkOnlyInsights(selectionJourneyModel, globalBenchmarkJourneyModel, lang));
         }
         return;
       }
@@ -906,6 +967,7 @@ export default function JourneyPage() {
           maxItems: 50,
           focusBrandName: selectedForInsights,
           compareBrandName: compareEntityName,
+          lang,
         })
       );
     });
@@ -919,6 +981,7 @@ export default function JourneyPage() {
     hierarchyLevel,
     globalBenchmarkJourneyModel,
     journeyModel,
+    lang,
     nonBrandInsightEntityNames,
     nonBrandJourneyModel,
     selectedBrands,
@@ -975,10 +1038,10 @@ export default function JourneyPage() {
         )
           return;
         if (!result.ok) {
-          const message =
+          const message: StatusMessage =
             result.data && typeof result.data === "object" && "detail" in result.data
               ? String(result.data.detail)
-              : result.error || "Unable to load global benchmark.";
+              : result.error || { es: "No se pudo cargar el benchmark global.", en: "Unable to load global benchmark." };
           setCoreMessage(message);
           return;
         }
@@ -1006,7 +1069,7 @@ export default function JourneyPage() {
           coreFingerprintRef.current !== globalFetchInputs.fingerprint
         )
           return;
-        setCoreMessage(error instanceof Error ? error.message : "Unable to load global benchmark.");
+        setCoreMessage(error instanceof Error ? error.message : { es: "No se pudo cargar el benchmark global.", en: "Unable to load global benchmark." });
       })
       .finally(() => {
         if (
@@ -1052,10 +1115,10 @@ export default function JourneyPage() {
         )
           return;
         if (!result.ok) {
-          const message =
+          const message: StatusMessage =
             result.data && typeof result.data === "object" && "detail" in result.data
               ? String(result.data.detail)
-              : result.error || "Unable to load selection benchmark.";
+              : result.error || { es: "No se pudo cargar el benchmark de la selección.", en: "Unable to load selection benchmark." };
           setSelectionMessage(message);
           return;
         }
@@ -1079,7 +1142,7 @@ export default function JourneyPage() {
           selectionFingerprintRef.current !== fetchInputs.fingerprint
         )
           return;
-        setSelectionMessage(error instanceof Error ? error.message : "Unable to load selection benchmark.");
+        setSelectionMessage(error instanceof Error ? error.message : { es: "No se pudo cargar el benchmark de la selección.", en: "Unable to load selection benchmark." });
       })
       .finally(() => {
         if (
@@ -1126,10 +1189,10 @@ export default function JourneyPage() {
         )
           return;
         if (!result.ok) {
-          const message =
+          const message: StatusMessage =
             result.data && typeof result.data === "object" && "detail" in result.data
               ? String(result.data.detail)
-              : result.error || "Unable to load brand detail.";
+              : result.error || { es: "No se pudo cargar el detalle por marca.", en: "Unable to load brand detail." };
           setDetailMessage(message);
           return;
         }
@@ -1154,7 +1217,7 @@ export default function JourneyPage() {
           detailFingerprintRef.current !== fetchInputs.fingerprint
         )
           return;
-        setDetailMessage(error instanceof Error ? error.message : "Unable to load brand detail.");
+        setDetailMessage(error instanceof Error ? error.message : { es: "No se pudo cargar el detalle por marca.", en: "Unable to load brand detail." });
       })
       .finally(() => {
         if (
@@ -1182,7 +1245,7 @@ export default function JourneyPage() {
         <div>
           <div className="grid gap-3 border border-filete bg-white p-3 sm:grid-cols-3">
             <div className="flex flex-col gap-2">
-              <span className="etiqueta">Etapas del embudo</span>
+              <span className="etiqueta">{t("Etapas del embudo", "Funnel stages")}</span>
               <div role="group" aria-label="Ad Awareness" className="flex w-fit divide-x divide-filete border border-borde">
                 {([false, true] as const).map((value) => (
                   <button
@@ -1192,7 +1255,7 @@ export default function JourneyPage() {
                     className={segmentClass(includeAdAwareness === value)}
                     onClick={() => setIncludeAdAwarenessAndQuery(value)}
                   >
-                    {value ? "Con Ad Awareness" : "Sin Ad Awareness"}
+                    {value ? t("Con Ad Awareness", "With Ad Awareness") : t("Sin Ad Awareness", "Without Ad Awareness")}
                   </button>
                 ))}
               </div>
@@ -1208,14 +1271,14 @@ export default function JourneyPage() {
                     onClick={() => setBenchmarkMode(mode)}
                     className={segmentClass(benchmarkMode === mode)}
                   >
-                    {mode === "selection" ? "De la selección" : "Global"}
+                    {mode === "selection" ? t("De la selección", "Selection") : "Global"}
                   </button>
                 ))}
               </div>
             </div>
             <div className="flex flex-col gap-2">
-              <span className="etiqueta">Marcas</span>
-              <div role="group" aria-label="Marcas" className="flex w-fit divide-x divide-filete border border-borde">
+              <span className="etiqueta">{t("Marcas", "Brands")}</span>
+              <div role="group" aria-label={t("Marcas", "Brands")} className="flex w-fit divide-x divide-filete border border-borde">
                 {([false, true] as const).map((mode) => (
                   <button
                     key={mode ? "enabled" : "disabled"}
@@ -1225,11 +1288,11 @@ export default function JourneyPage() {
                     disabled={mode && !canToggleBrands}
                     className={segmentClass(brandsEnabled === mode)}
                   >
-                    {mode ? "Por marca" : "Por nivel"}
+                    {mode ? t("Por marca", "By brand") : t("Por nivel", "By level")}
                   </button>
                 ))}
               </div>
-              {!canToggleBrands && <p className="font-serif text-xs text-gris">Sin permiso para ver marcas.</p>}
+              {!canToggleBrands && <p className="font-serif text-xs text-gris">{t("Sin permiso para ver marcas.", "No permission to view brands.")}</p>}
             </div>
           </div>
         </div>
@@ -1242,11 +1305,13 @@ export default function JourneyPage() {
   const isBenchmarkUpdating = isCoreUpdating || isSelectionUpdating;
   const isFlowUpdating = brandsEnabled ? isBrandUpdating || isBenchmarkUpdating : isBenchmarkUpdating;
   const isHeatmapUpdating = brandsEnabled ? isBrandUpdating : isBenchmarkUpdating;
-  const statusMessage =
+  const statusMessageRaw =
     coreMessage ||
     selectionMessage ||
     (brandsEnabled ? detailMessage : null) ||
     null;
+  const statusMessage =
+    statusMessageRaw == null ? null : typeof statusMessageRaw === "string" ? statusMessageRaw : statusMessageRaw[lang];
   return (
     <main className="flex flex-col gap-12">
       {advancedControlsContent && advancedSlot ? createPortal(advancedControlsContent, advancedSlot) : null}
@@ -1255,12 +1320,16 @@ export default function JourneyPage() {
         <div className="flex min-w-0 flex-[1_1_640px] flex-col gap-3.5">
           <h1 className="m-0 text-[40px] font-semibold leading-[1.1] tracking-[-0.02em]">Journey</h1>
           <p className="m-0 max-w-[760px] font-serif text-[17px] leading-relaxed text-prosa">
-            Embudo de marca del foco frente a la comparación elegida. {scopeDescription}.
+            {t(
+              "Embudo de marca del foco frente a la comparación elegida.",
+              "Brand funnel for the focus vs. the chosen comparison."
+            )}{" "}
+            {scopeDescription}.
           </p>
         </div>
         <div className="flex flex-wrap items-stretch gap-2">
           <FocusPicker
-            label="Foco"
+            label={t("Foco", "Focus")}
             value={flowFocus.key}
             options={pickerOptions}
             onChange={(key) => {
@@ -1271,9 +1340,9 @@ export default function JourneyPage() {
             emphasis
           />
           <FocusPicker
-            label="Comparar con"
+            label={t("Comparar con", "Compare with")}
             value={flowReference?.key ?? null}
-            emptyLabel="Sin referencia"
+            emptyLabel={t("Sin referencia", "No reference")}
             options={pickerOptions.filter((option) => option.key !== flowFocus.key)}
             onChange={setFlowCompareKey}
             onReset={flowCompareKey ? () => setFlowCompareKey(null) : undefined}
@@ -1284,7 +1353,11 @@ export default function JourneyPage() {
       {statusMessage && (
         <section className="border border-terracota/40 bg-white p-5">
           <p className="font-serif text-sm text-terracota">
-            {statusMessage} Revisa Datos {">"} Validación {">"} Journey para ver las tablas de origen.
+            {statusMessage}{" "}
+            {t(
+              "Revisa Datos > Validación > Journey para ver las tablas de origen.",
+              "Check Data > Validation > Journey to see the source tables."
+            )}
           </p>
         </section>
       )}
@@ -1300,7 +1373,7 @@ export default function JourneyPage() {
           topReference={flowReference ?? selectionBenchEntity}
           top={flowTop}
           levelLabelPlural={flowLevelPlural}
-          levelLabelSingular={brandsEnabled ? "marca" : hierarchySingularByLevel[hierarchyLevel]}
+          levelLabelSingular={brandsEnabled ? t("marca", "brand") : hierarchySingularByLevel[hierarchyLevel][lang]}
           onSelect={setFlowFocusKey}
           insightsHref="#hallazgos"
           insightsCount={journeyInsights.length}
@@ -1308,7 +1381,13 @@ export default function JourneyPage() {
         />
         {isFlowUpdating && (
           <UpdatingOverlay
-            label={isCoreUpdating ? "Actualizando benchmark global…" : isBrandUpdating ? "Actualizando marcas…" : "Actualizando selección…"}
+            label={
+              isCoreUpdating
+                ? t("Actualizando benchmark global…", "Updating global benchmark…")
+                : isBrandUpdating
+                  ? t("Actualizando marcas…", "Updating brands…")
+                  : t("Actualizando selección…", "Updating selection…")
+            }
           />
         )}
       </section>
@@ -1316,21 +1395,27 @@ export default function JourneyPage() {
       <div id="hallazgos" className="scroll-mt-48">
         <JourneyInsights
           insights={journeyInsights}
-          focusLabel={focusIsBenchmark ? `${selectionBenchEntity.name} frente al global` : flowFocus.name}
+          focusLabel={
+            focusIsBenchmark
+              ? t(`${selectionBenchEntity.name} frente al global`, `${selectionBenchEntity.name} vs. global`)
+              : flowFocus.name
+          }
         />
-        {isInsightsPending && <p className="mt-2 font-serif text-xs text-gris">Actualizando hallazgos…</p>}
+        {isInsightsPending && <p className="mt-2 font-serif text-xs text-gris">{t("Actualizando hallazgos…", "Updating findings…")}</p>}
       </div>
 
       <section className="relative">
         <JourneyHeatmapTable
           matrix={journeyHeatmap}
           benchmarkLabel={benchmarkLabel}
-          entityLabel={brandsEnabled ? "marca" : hierarchySingularByLevel[hierarchyLevel]}
+          entityLabel={brandsEnabled ? t("marca", "brand") : hierarchySingularByLevel[hierarchyLevel][lang]}
           focusedBrandName={flowFocus.name}
-          source={sourceText.split(". Paso")[0] + ". La escala de color se calcula por columna."}
+          source={heatmapSourceText}
         />
         {isHeatmapUpdating && (
-          <UpdatingOverlay label={isBrandUpdating ? "Actualizando marcas…" : "Actualizando benchmarks…"} />
+          <UpdatingOverlay
+            label={isBrandUpdating ? t("Actualizando marcas…", "Updating brands…") : t("Actualizando benchmarks…", "Updating benchmarks…")}
+          />
         )}
       </section>
     </main>

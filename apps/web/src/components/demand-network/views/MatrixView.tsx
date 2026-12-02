@@ -8,6 +8,8 @@ import { useMemo, useState } from "react";
 
 import NetworkFigure, { METRIC_NOUN, METRIC_UNIT, SEQ, Segmented, SequentialLegend } from "./NetworkFigure";
 import { buildEntityTable, isHighlighted, pct1 } from "./entityTable";
+import { useLang } from "../../../lib/i18n";
+
 import type { DNLink, DNMetric, DNNode } from "./types";
 
 const MAX_ROWS = 25;
@@ -27,6 +29,8 @@ export default function MatrixView({
   entityLabel: string;
   source: string;
 }) {
+  const { t, lang } = useLang();
+  const noun = METRIC_NOUN[lang][metricMode];
   const [colCount, setColCount] = useState(11);
   const table = useMemo(() => buildEntityTable(nodes, links, metricMode), [links, metricMode, nodes]);
   const cols = table.cols.slice(0, colCount);
@@ -54,24 +58,29 @@ export default function MatrixView({
 
   return (
     <NetworkFigure
-      label={`Gráfica 1 · ${METRIC_UNIT[metricMode]}`}
-      title={`Matriz de ${METRIC_NOUN[metricMode]}: ${entityLabel} y touchpoints`}
-      note={`Filas: ${entityLabel}. Columnas: touchpoints ordenados por ${METRIC_NOUN[metricMode]} total. Más oscuro, más ${METRIC_NOUN[metricMode]}. Contorno negro: la relación más fuerte.${
-        table.rows.length > MAX_ROWS ? ` Se muestran las ${MAX_ROWS} filas con más ${METRIC_NOUN[metricMode]} de ${table.rows.length}.` : ""
-      }`}
+      label={t(`Gráfica 1 · ${METRIC_UNIT.es[metricMode]}`, `Chart 1 · ${METRIC_UNIT.en[metricMode]}`)}
+      title={t(`Matriz de ${noun}: ${entityLabel} y touchpoints`, `${noun[0].toUpperCase()}${noun.slice(1)} matrix: ${entityLabel} and touchpoints`)}
+      note={t(
+        `Filas: ${entityLabel}. Columnas: touchpoints ordenados por ${noun} total. Más oscuro, más ${noun}. Contorno negro: la relación más fuerte.${
+          table.rows.length > MAX_ROWS ? ` Se muestran las ${MAX_ROWS} filas con más ${noun} de ${table.rows.length}.` : ""
+        }`,
+        `Rows: ${entityLabel}. Columns: touchpoints sorted by total ${noun}. Darker means more ${noun}. Black outline: the strongest relationship.${
+          table.rows.length > MAX_ROWS ? ` Showing the ${MAX_ROWS} rows with the most ${noun} out of ${table.rows.length}.` : ""
+        }`
+      )}
       actions={
         <Segmented
-          label="Columnas"
+          label={t("Columnas", "Columns")}
           value={colCount}
           options={[
             { value: 11, label: "Top 11" },
             { value: 20, label: "Top 20" },
-            { value: 999, label: "Todas" },
+            { value: 999, label: t("Todas", "All") },
           ]}
           onChange={setColCount}
         />
       }
-      legend={<SequentialLegend from="Menor" to="Mayor" />}
+      legend={<SequentialLegend from={t("Menor", "Lower")} to={t("Mayor", "Higher")} />}
       source={source}
     >
       {rows.length ? (
@@ -134,7 +143,7 @@ export default function MatrixView({
               })}
               <tr className="border-t border-tinta">
                 <th scope="row" className="pt-2.5 text-left">
-                  <span className="etiqueta">Promedio</span>
+                  <span className="etiqueta">{t("Promedio", "Average")}</span>
                 </th>
                 {averages.map((v, i) => (
                   <td key={cols[i].id} className="px-0.5 pt-2.5 text-center text-sm font-semibold">
@@ -146,7 +155,7 @@ export default function MatrixView({
           </table>
         </div>
       ) : (
-        <p className="font-serif text-sm text-gris">No hay conexiones con datos para esta selección.</p>
+        <p className="font-serif text-sm text-gris">{t("No hay conexiones con datos para esta selección.", "No connections with data for this selection.")}</p>
       )}
     </NetworkFigure>
   );

@@ -1,7 +1,10 @@
 import "./globals.css";
 import { League_Spartan, Source_Serif_4 } from "next/font/google";
+import { cookies } from "next/headers";
 import { Suspense } from "react";
 import AppShell from "../components/layout/AppShell";
+import { LanguageProvider } from "../lib/i18n";
+import { LANG_COOKIE, normalizeLang } from "../lib/i18n-shared";
 
 // League Spartan: UI y cifras. Source Serif 4: descripciones, hallazgos y fuentes.
 const sans = League_Spartan({
@@ -25,12 +28,16 @@ export const metadata = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  // El idioma se lee aquí (servidor) para que la página llegue ya traducida, sin parpadeo.
+  const lang = normalizeLang(cookies().get(LANG_COOKIE)?.value);
   return (
-    <html lang="es" className={`${sans.variable} ${serif.variable}`}>
+    <html lang={lang} className={`${sans.variable} ${serif.variable}`}>
       <body className="min-h-screen bg-papel font-sans text-tinta">
-        <Suspense fallback={<div className="min-h-screen bg-app" />}>
-          <AppShell>{children}</AppShell>
-        </Suspense>
+        <LanguageProvider initialLang={lang}>
+          <Suspense fallback={<div className="min-h-screen bg-app" />}>
+            <AppShell>{children}</AppShell>
+          </Suspense>
+        </LanguageProvider>
       </body>
     </html>
   );

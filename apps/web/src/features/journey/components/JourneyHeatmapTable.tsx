@@ -1,7 +1,8 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { localeOf, pick, useLang, type Lang } from "../../../lib/i18n";
 import type { HeatmapCell, HeatmapColumn, JourneyHeatmapMatrix } from "../heatmap/buildJourneyHeatmap";
 
 type JourneyHeatmapTableProps = {
@@ -44,50 +45,63 @@ const formatValue = (col: HeatmapColumn, value: number | null) => {
   if (col.key === "nps" || col.key === "csat") return pctMetric(value);
   return pct(value);
 };
-const formatSample = (value: number) => Math.round(value).toLocaleString();
+const formatSample = (value: number, lang: Lang) => Math.round(value).toLocaleString(localeOf(lang));
 
 const buildTooltip = (
   tab: HeatmapTab,
   rowLabel: string,
   col: HeatmapColumn,
   cell: HeatmapCell | undefined,
-  benchmarkLabel: string
+  benchmarkLabel: string,
+  lang: Lang
 ) => {
   if (!cell) return "";
-  if (cell.missing) return `${rowLabel} - ${col.label}\nNo disponible para esta seleccion.`;
+  if (cell.missing)
+    return `${rowLabel} - ${col.label}\n${pick(lang, "No disponible para esta selección.", "Not available for this selection.")}`;
+  const sampleLine = pick(
+    lang,
+    `Muestra entrevistada: ${formatSample(cell.coverageSample, lang)} panelistas`,
+    `Interviewed sample: ${formatSample(cell.coverageSample, lang)} panelists`
+  );
 
   if (tab === "levels") {
     return [
       `${rowLabel} - ${col.label}`,
-      `Value: ${formatValue(col, cell.value)}`,
-      `Muestra entrevistada: ${formatSample(cell.coverageSample)} panelistas`,
+      `${pick(lang, "Valor", "Value")}: ${formatValue(col, cell.value)}`,
+      sampleLine,
     ].join("\n");
   }
 
   if (tab === "conversion") {
     const quality = cell.anomalyFlag
       ? [
-          "Quality: anomaly detected (conversion >100% or non-monotonic stages).",
-          cell.excludedFromIndex ? "Journey Index: this segment is excluded." : null,
+          pick(
+            lang,
+            "Calidad: anomalía detectada (conversión >100% o etapas no monótonas).",
+            "Quality: anomaly detected (conversion >100% or non-monotonic stages)."
+          ),
+          cell.excludedFromIndex
+            ? pick(lang, "Journey Index: este tramo queda excluido.", "Journey Index: this step is excluded.")
+            : null,
         ]
           .filter(Boolean)
           .join("\n")
       : null;
     return [
       `${rowLabel} - ${col.label}`,
-      `Conversion: ${pct(cell.value)}`,
-      `Drop vs bench: ${pts(cell.delta)}`,
-      `Muestra entrevistada: ${formatSample(cell.coverageSample)} panelistas`,
+      `${pick(lang, "Conversión", "Conversion")}: ${pct(cell.value)}`,
+      `${pick(lang, "Diferencia vs bench", "Gap vs. bench")}: ${pts(cell.delta)}`,
+      sampleLine,
       quality,
     ].join("\n");
   }
 
   return [
     `${rowLabel} - ${col.label}`,
-    `Value: ${formatValue(col, cell.value)}`,
+    `${pick(lang, "Valor", "Value")}: ${formatValue(col, cell.value)}`,
     `${benchmarkLabel}: ${formatValue(col, cell.benchmarkValue)}`,
-    `Delta: ${pts(cell.delta)}`,
-    `Muestra entrevistada: ${formatSample(cell.coverageSample)} panelistas`,
+    `${pick(lang, "Diferencia", "Delta")}: ${pts(cell.delta)}`,
+    sampleLine,
   ].join("\n");
 };
 
@@ -96,9 +110,17 @@ export default function JourneyHeatmapTable({
   focusedBrandName = null,
   onFocusBrand,
   benchmarkLabel = "Benchmark",
-  entityLabel = "marca",
-  source = "Fuente: BBS, base consolidada de estudios. La escala de color se calcula por columna.",
+  entityLabel: entityLabelProp,
+  source: sourceProp,
 }: JourneyHeatmapTableProps) {
+  const { t, lang } = useLang();
+  const entityLabel = entityLabelProp ?? t("marca", "brand");
+  const source =
+    sourceProp ??
+    t(
+      "Fuente: BBS, base consolidada de estudios. La escala de color se calcula por columna.",
+      "Source: BBS, consolidated study base. The color scale is calculated by column."
+    );
   const [sortKey, setSortKey] = useState<string>("stage:Brand Awareness");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [rowMode, setRowMode] = useState<"top25" | "all">("top25");
@@ -208,14 +230,20 @@ export default function JourneyHeatmapTable({
   };
 
   const tabTitles: Record<HeatmapTab, string> = {
-    levels: `Comparativo por ${entityLabel}: niveles por etapa`,
-    conversion: `Comparativo por ${entityLabel}: conversión entre etapas`,
-    gap: `Comparativo por ${entityLabel}: brecha vs ${benchmarkLabel.toLowerCase()}`,
+    levels: t(`Comparativo por ${entityLabel}: niveles por etapa`, `Comparison by ${entityLabel}: levels by stage`),
+    conversion: t(
+      `Comparativo por ${entityLabel}: conversión entre etapas`,
+      `Comparison by ${entityLabel}: conversion between stages`
+    ),
+    gap: t(
+      `Comparativo por ${entityLabel}: brecha vs ${benchmarkLabel.toLowerCase()}`,
+      `Comparison by ${entityLabel}: gap vs. ${benchmarkLabel.toLowerCase()}`
+    ),
   };
   const tabUnits: Record<HeatmapTab, string> = {
-    levels: "% de la base por etapa",
-    conversion: "% que avanza a la siguiente etapa",
-    gap: `pts vs ${benchmarkLabel.toLowerCase()}`,
+    levels: t("% de la base por etapa", "% of the base by stage"),
+    conversion: t("% que avanza a la siguiente etapa", "% moving on to the next stage"),
+    gap: t(`pts vs ${benchmarkLabel.toLowerCase()}`, `pts vs. ${benchmarkLabel.toLowerCase()}`),
   };
 
   const renderRow = (row: (typeof matrix.rows)[number], stickyTop?: number) => {
@@ -239,7 +267,7 @@ export default function JourneyHeatmapTable({
               row.brandName
             )}
             {isFocused ? (
-              <span className="bg-grafito px-1.5 py-0.5 text-[10px] font-semibold tracking-etiqueta text-white">FOCO</span>
+              <span className="bg-grafito px-1.5 py-0.5 text-[10px] font-semibold tracking-etiqueta text-white">{t("FOCO", "FOCUS")}</span>
             ) : null}
           </span>
         </th>
@@ -251,7 +279,7 @@ export default function JourneyHeatmapTable({
               key={`${row.key}-${col.key}`}
               className={`p-0 text-right ${sticky ? "sticky z-[18]" : ""}`}
               style={sticky ? { top: `${stickyTop}px` } : undefined}
-              title={buildTooltip(activeTab, row.brandName, col, cell, benchmarkLabel)}
+              title={buildTooltip(activeTab, row.brandName, col, cell, benchmarkLabel, lang)}
             >
               <div
                 className="flex min-w-[96px] items-center justify-end gap-1 border-l-2 border-white px-3 text-[15px] font-medium tabular-nums"
@@ -259,7 +287,10 @@ export default function JourneyHeatmapTable({
               >
                 {cellText(col, cell, row.isBenchmark)}
                 {activeTab === "conversion" && cell?.anomalyFlag ? (
-                  <span className="text-[11px] font-semibold" title="Anomalía: conversión >100% o etapas no monótonas">
+                  <span className="text-[11px] font-semibold" title={t(
+                      "Anomalía: conversión >100% o etapas no monótonas",
+                      "Anomaly: conversion >100% or non-monotonic stages"
+                    )}>
                     !
                   </span>
                 ) : null}
@@ -275,15 +306,17 @@ export default function JourneyHeatmapTable({
     <figure className="m-0 flex flex-col gap-2 border border-filete bg-white p-8">
       <div className="flex flex-wrap items-start justify-between gap-5">
         <div className="flex min-w-0 flex-[1_1_520px] flex-col gap-2">
-          <span className="etiqueta text-[11px]">Gráfica 2 · {tabUnits[activeTab]}</span>
+          <span className="etiqueta text-[11px]">
+            {t("Gráfica 2", "Chart 2")} · {tabUnits[activeTab]}
+          </span>
           <h2 className="m-0 text-[28px] font-medium leading-tight tracking-[-0.01em]">{tabTitles[activeTab]}</h2>
         </div>
-        <div role="group" aria-label="Vista de la tabla" className="flex divide-x divide-filete border border-borde">
+        <div role="group" aria-label={t("Vista de la tabla", "Table view")} className="flex divide-x divide-filete border border-borde">
           {(
             [
-              ["levels", "Niveles"],
-              ["conversion", "Conversión"],
-              ["gap", "Brecha vs benchmark"],
+              ["levels", t("Niveles", "Levels")],
+              ["conversion", t("Conversión", "Conversion")],
+              ["gap", t("Brecha vs benchmark", "Gap vs. benchmark")],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -302,11 +335,11 @@ export default function JourneyHeatmapTable({
       </div>
 
       {matrix.rows.length > 26 && (
-        <div role="group" aria-label="Filas visibles" className="mt-2 flex w-fit divide-x divide-filete border border-borde">
+        <div role="group" aria-label={t("Filas visibles", "Visible rows")} className="mt-2 flex w-fit divide-x divide-filete border border-borde">
           {(
             [
               ["top25", "Top 25"],
-              ["all", "Todas"],
+              ["all", t("Todas", "All")],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -339,7 +372,7 @@ export default function JourneyHeatmapTable({
                 <th key={col.key} scope="col" className="border-b border-tinta bg-white px-3 py-2.5 text-right align-bottom">
                   <button
                     type="button"
-                    className="inline-flex items-end gap-1 text-right text-[11px] font-medium uppercase leading-tight tracking-[0.12em] text-gris hover:text-tinta"
+                    className="inline-flex items-end gap-1 text-right text-[11px] font-medium uppercase leading-tight tracking-etiqueta text-gris hover:text-tinta"
                     onClick={() => {
                       if (sortKey === col.key) setSortDir((prev) => (prev === "desc" ? "asc" : "desc"));
                       else {
@@ -347,7 +380,7 @@ export default function JourneyHeatmapTable({
                         setSortDir("desc");
                       }
                     }}
-                    title={`Ordenar por ${headerLabel(col)}`}
+                    title={t(`Ordenar por ${headerLabel(col)}`, `Sort by ${headerLabel(col)}`)}
                   >
                     <span>{headerLabel(col)}</span>
                     {sortKey === col.key ? <span aria-hidden>{sortDir === "desc" ? "↓" : "↑"}</span> : null}
@@ -381,11 +414,11 @@ export default function JourneyHeatmapTable({
         <p className="m-0 font-serif text-[13px] text-gris">{source}</p>
         {activeTab !== "gap" ? (
           <div className="flex items-center gap-0.5" aria-hidden="true">
-            <span className="mr-1.5 text-xs text-gris">Menor</span>
+            <span className="mr-1.5 text-xs text-gris">{t("Menor", "Lower")}</span>
             {SEQ.map((color) => (
               <span key={color} className="h-3 w-7" style={{ background: color }} />
             ))}
-            <span className="ml-1.5 text-xs text-gris">Mayor</span>
+            <span className="ml-1.5 text-xs text-gris">{t("Mayor", "Higher")}</span>
           </div>
         ) : null}
       </div>

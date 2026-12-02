@@ -1,4 +1,6 @@
 import type { TrackingBrandMetricKey, TrackingSeriesModel, TrackingTouchpointMetricKey } from "../types";
+import { pick, type Lang } from "../../../lib/i18n";
+import { BRAND_METRIC_LABEL, ENTITY_NAMES, TP_METRIC_LABEL } from "../components/TrendsView";
 
 const BRAND_METRICS: TrackingBrandMetricKey[] = [
   "brand_awareness",
@@ -17,20 +19,26 @@ function toCell(value: number | null) {
   return Number(value.toFixed(2));
 }
 
-export async function exportTrackingXlsx(model: TrackingSeriesModel) {
+export async function exportTrackingXlsx(model: TrackingSeriesModel, lang: Lang) {
   const xlsx = await import("xlsx");
   const workbook = xlsx.utils.book_new();
+  // Encabezados en el idioma activo; las etiquetas del API vienen en inglés.
+  const entityName = ENTITY_NAMES[model.resolved_breakdown][lang].singular;
+  const entityHeader = `${entityName[0].toUpperCase()}${entityName.slice(1)}`;
+  const deltaLabel = (delta: TrackingSeriesModel["delta_columns"][number]) =>
+    `${pick(lang, "Cambio", "Change")} ${delta.to} vs ${delta.from}`;
 
   const entityRows = model.entity_rows.map((row) => {
-    const output: Record<string, string | number | null> = { [model.entity_label]: row.entity };
+    const output: Record<string, string | number | null> = { [entityHeader]: row.entity };
     for (const metricKey of BRAND_METRICS) {
       const meta = model.metric_meta_brand[metricKey];
       if (!meta) continue;
+      const label = BRAND_METRIC_LABEL[metricKey][lang];
       for (const period of model.periods) {
-        output[`${meta.label} ${period.label}`] = toCell(row.metrics[metricKey]?.values?.[period.key] ?? null);
+        output[`${label} ${period.label}`] = toCell(row.metrics[metricKey]?.values?.[period.key] ?? null);
       }
       for (const delta of model.delta_columns) {
-        output[`${meta.label} ${delta.label}`] = toCell(row.metrics[metricKey]?.deltas?.[delta.key] ?? null);
+        output[`${label} ${deltaLabel(delta)}`] = toCell(row.metrics[metricKey]?.deltas?.[delta.key] ?? null);
       }
     }
     return output;
@@ -41,29 +49,33 @@ export async function exportTrackingXlsx(model: TrackingSeriesModel) {
     for (const metricKey of TOUCHPOINT_METRICS) {
       const meta = model.metric_meta_touchpoint[metricKey];
       if (!meta) continue;
+      const label = TP_METRIC_LABEL[metricKey][lang];
       for (const period of model.periods) {
-        output[`${meta.label} ${period.label}`] = toCell(row.metrics[metricKey]?.values?.[period.key] ?? null);
+        output[`${label} ${period.label}`] = toCell(row.metrics[metricKey]?.values?.[period.key] ?? null);
       }
       for (const delta of model.delta_columns) {
-        output[`${meta.label} ${delta.label}`] = toCell(row.metrics[metricKey]?.deltas?.[delta.key] ?? null);
+        output[`${label} ${deltaLabel(delta)}`] = toCell(row.metrics[metricKey]?.deltas?.[delta.key] ?? null);
       }
     }
     return output;
   });
 
+  const fieldKey = pick(lang, "Campo", "Field");
+  const valueKey = pick(lang, "Valor", "Value");
+  const granularity =
+    model.resolved_granularity === "quarter" ? pick(lang, "Trimestre", "Quarter") : pick(lang, "Año", "Year");
   const metadataRows = [
-    { Field: "Resolved granularity", Value: model.resolved_granularity },
-    { Field: "Resolved breakdown", Value: model.resolved_breakdown },
-    { Field: "Entity label", Value: model.entity_label },
-    { Field: "Periods", Value: model.periods.map((item) => item.label).join(", ") },
-    { Field: "Studies considered", Value: (model.meta.studies_considered || []).join(", ") },
-    { Field: "Studies used", Value: (model.meta.studies_used || []).join(", ") },
-    { Field: "Warnings", Value: (model.meta.warnings || []).join(" | ") },
-    { Field: "Exported At", Value: new Date().toISOString() },
-  ];
+    [pick(lang, "Periodo de comparación", "Comparison period"), granularity],
+    [pick(lang, "Desglose", "Breakdown"), entityHeader],
+    [pick(lang, "Periodos", "Periods"), model.periods.map((item) => item.label).join(", ")],
+    [pick(lang, "Estudios considerados", "Studies considered"), (model.meta.studies_considered || []).join(", ")],
+    [pick(lang, "Estudios usados", "Studies used"), (model.meta.studies_used || []).join(", ")],
+    [pick(lang, "Avisos", "Warnings"), (model.meta.warnings || []).join(" | ")],
+    [pick(lang, "Exportado el", "Exported at"), new Date().toISOString()],
+  ].map(([field, value]) => ({ [fieldKey]: field, [valueKey]: value }));
 
-  xlsx.utils.book_append_sheet(workbook, xlsx.utils.json_to_sheet(entityRows), "Comparison");
-  xlsx.utils.book_append_sheet(workbook, xlsx.utils.json_to_sheet(secondaryRows), "Secondary");
-  xlsx.utils.book_append_sheet(workbook, xlsx.utils.json_to_sheet(metadataRows), "Metadata");
-  xlsx.writeFile(workbook, `trends-series-${Date.now()}.xlsx`);
+  xlsx.utils.book_append_sheet(workbook, xlsx.utils.json_to_sheet(entityRows), pick(lang, "Comparativo", "Comparison"));
+  xlsx.utils.book_append_sheet(workbook, xlsx.utils.json_to_sheet(secondaryRows), "Touchpoints");
+  xlsx.utils.book_append_sheet(workbook, xlsx.utils.json_to_sheet(metadataRows), pick(lang, "Metadatos", "Metadata"));
+  xlsx.writeFile(workbook, `${pick(lang, "tendencias", "trends-series")}-${Date.now()}.xlsx`);
 }

@@ -1,4 +1,4 @@
-﻿@tailwind base;
+@tailwind base;
 @tailwind components;
 @tailwind utilities;
 
@@ -38,6 +38,10 @@ body {
 @layer components {
   /* Etiqueta en versalitas espaciadas: «GRÁFICA 1 · % DE LA BASE», «SECTOR». */
   .etiqueta {
+    @apply text-[11px] font-medium uppercase tracking-etiqueta text-gris;
+  }
+  /* Campo de control (Scope Bar): la etiqueta va a 10 px sobre el valor, como en la lámina Sistema. */
+  .etiqueta-campo {
     @apply text-[10px] font-medium uppercase tracking-etiqueta text-gris;
   }
 }

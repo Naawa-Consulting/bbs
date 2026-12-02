@@ -6,7 +6,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { JourneyInsight } from "../insights/generateJourneyInsights";
-import { linkNameEs, pctEs, signedPts, stageNameEs } from "../data/stageNames";
+import { useLang, type Lang } from "../../../lib/i18n";
+import { linkName, pctEs, signedPts, stageName } from "../data/stageNames";
 
 type JourneyInsightsProps = {
   insights: JourneyInsight[];
@@ -21,11 +22,11 @@ type ExperienceMetric = {
   benchmark: number | null;
 };
 
-const KIND_LABEL: Record<InsightKind, string> = {
-  risk: "Riesgos",
-  strength: "Fortalezas",
-  opportunity: "Oportunidades",
-  experience: "Experiencia",
+const KIND_LABEL: Record<InsightKind, { es: string; en: string }> = {
+  risk: { es: "Riesgos", en: "Risks" },
+  strength: { es: "Fortalezas", en: "Strengths" },
+  opportunity: { es: "Oportunidades", en: "Opportunities" },
+  experience: { es: "Experiencia", en: "Experience" },
 };
 
 const levelWeight = (level: JourneyInsight["coverage"]["level"]) => {
@@ -46,14 +47,14 @@ const getStringStat = (insight: JourneyInsight | null | undefined, key: string) 
   return typeof value === "string" && value.trim() ? value : null;
 };
 
-const getInsightEntityLabel = (insight: JourneyInsight | null) => {
+const getInsightEntityLabel = (insight: JourneyInsight | null, lang: Lang) => {
   if (!insight) return null;
   const brand = getStringStat(insight, "brand");
   const compareBrand = getStringStat(insight, "compareBrand");
   const brandA = getStringStat(insight, "brandA");
   const brandB = getStringStat(insight, "brandB");
-  if (brand && compareBrand) return `${brand} frente a ${compareBrand}`;
-  if (brandA && brandB) return `${brandA} y ${brandB}`;
+  if (brand && compareBrand) return lang === "en" ? `${brand} vs. ${compareBrand}` : `${brand} frente a ${compareBrand}`;
+  if (brandA && brandB) return lang === "en" ? `${brandA} and ${brandB}` : `${brandA} y ${brandB}`;
   if (brand) return brand;
   return null;
 };
@@ -114,20 +115,20 @@ const scoreOpportunity = (insight: JourneyInsight) => {
 };
 
 /** Titular del panel: el paso o la etapa a la que se refiere el hallazgo. */
-const headlineOf = (insight: JourneyInsight) => {
-  if (insight.relatedLink) return linkNameEs(insight.relatedLink.fromStage, insight.relatedLink.toStage);
+const headlineOf = (insight: JourneyInsight, lang: Lang) => {
+  if (insight.relatedLink) return linkName(insight.relatedLink.fromStage, insight.relatedLink.toStage, lang);
   if (insight.relatedStage && !insight.id.startsWith("csat-") && !insight.id.startsWith("nps-")) {
-    return stageNameEs(insight.relatedStage);
+    return stageName(insight.relatedStage, lang);
   }
   return insight.title;
 };
 
 /** Cifra principal: salida en pts para las salidas, diferencia con signo para lo demás. */
-const metricOf = (insight: JourneyInsight): { text: string; tone: string } | null => {
+const metricOf = (insight: JourneyInsight, lang: Lang): { text: string; tone: string } | null => {
   if (insight.id.startsWith("drop")) {
     const drop = getNumericStat(insight, "drop");
     if (drop == null) return null;
-    return { text: `${signedPts(-Math.abs(drop))} salen`, tone: "text-terracota" };
+    return { text: `${signedPts(-Math.abs(drop))} ${lang === "en" ? "drop off" : "salen"}`, tone: "text-terracota" };
   }
   const delta = resolveDelta(insight);
   if (delta == null) return null;
@@ -164,13 +165,14 @@ function ReadingPanel({
   fallback: string;
   onSeeDetails: () => void;
 }) {
-  const metric = insight ? metricOf(insight) : null;
+  const { t, lang } = useLang();
+  const metric = insight ? metricOf(insight, lang) : null;
   return (
     <article className="flex min-h-[220px] flex-col gap-2 bg-niebla p-5">
       <span className="etiqueta text-[11px] text-marca">{label}</span>
       {insight ? (
         <>
-          <h3 className="m-0 text-lg font-semibold leading-snug">{headlineOf(insight)}</h3>
+          <h3 className="m-0 text-lg font-semibold leading-snug">{headlineOf(insight, lang)}</h3>
           {metric ? (
             <span className={`text-[28px] font-semibold leading-none tracking-[-0.01em] tabular-nums ${metric.tone}`}>
               {metric.text}
@@ -183,7 +185,7 @@ function ReadingPanel({
       )}
       <div className="flex-1" />
       <button type="button" className={`self-start ${LINK_CLASS}`} onClick={onSeeDetails}>
-        Ver detalle
+        {t("Ver detalle", "See details")}
       </button>
     </article>
   );
@@ -198,14 +200,17 @@ function ExperiencePanel({
   nps: ExperienceMetric;
   onSeeDetails: () => void;
 }) {
+  const { t } = useLang();
   const metrics = [
     ["CSAT", csat],
     ["NPS", nps],
   ] as const;
   return (
     <article className="flex min-h-[220px] flex-col gap-2 bg-niebla p-5">
-      <span className="etiqueta text-[11px] text-marca">Experiencia</span>
-      <h3 className="m-0 text-lg font-semibold leading-snug">Satisfacción y recomendación</h3>
+      <span className="etiqueta text-[11px] text-marca">{t("Experiencia", "Experience")}</span>
+      <h3 className="m-0 text-lg font-semibold leading-snug">
+        {t("Satisfacción y recomendación", "Satisfaction and recommendation")}
+      </h3>
       <div className="grid grid-cols-2 gap-3 pt-1">
         {metrics.map(([label, metric]) => (
           <div key={label} className="flex flex-col gap-1 border-t border-tinta/20 pt-2">
@@ -214,20 +219,21 @@ function ExperiencePanel({
             <span className={`text-[13px] font-medium tabular-nums ${toneOfDelta(metric.value, metric.benchmark)}`}>
               {typeof metric.value === "number" && typeof metric.benchmark === "number"
                 ? `${signedPts(metric.value - metric.benchmark)} vs bench`
-                : "sin referencia"}
+                : t("sin referencia", "no reference")}
             </span>
           </div>
         ))}
       </div>
       <div className="flex-1" />
       <button type="button" className={`self-start ${LINK_CLASS}`} onClick={onSeeDetails}>
-        Ver detalle
+        {t("Ver detalle", "See details")}
       </button>
     </article>
   );
 }
 
 export default function JourneyInsights({ insights, focusLabel }: JourneyInsightsProps) {
+  const { t, lang } = useLang();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerFilter, setDrawerFilter] = useState<"all" | InsightKind>("all");
 
@@ -285,9 +291,11 @@ export default function JourneyInsights({ insights, focusLabel }: JourneyInsight
       csat: { value: getNumericStat(csatInsight, "csat"), benchmark: getNumericStat(csatInsight, "benchmark") },
       nps: { value: getNumericStat(npsInsight, "nps"), benchmark: getNumericStat(npsInsight, "benchmark") },
       entityLabel:
-        getInsightEntityLabel(biggestRisk) || getInsightEntityLabel(csatInsight) || getInsightEntityLabel(npsInsight),
+        getInsightEntityLabel(biggestRisk, lang) ||
+        getInsightEntityLabel(csatInsight, lang) ||
+        getInsightEntityLabel(npsInsight, lang),
     };
-  }, [sortedInsights]);
+  }, [lang, sortedInsights]);
 
   const drawerInsights = useMemo(() => {
     if (drawerFilter === "all") return sortedInsights;
@@ -305,31 +313,37 @@ export default function JourneyInsights({ insights, focusLabel }: JourneyInsight
     <section className="flex flex-col gap-5 border border-filete bg-white p-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-2">
-          <span className="etiqueta text-[11px]">Lectura{subject ? ` · ${subject}` : ""}</span>
-          <h2 className="m-0 text-[28px] font-medium leading-tight tracking-[-0.01em]">Hallazgos</h2>
+          <span className="etiqueta text-[11px]">
+            {t("Lectura", "Reading")}
+            {subject ? ` · ${subject}` : ""}
+          </span>
+          <h2 className="m-0 text-[28px] font-medium leading-tight tracking-[-0.01em]">{t("Hallazgos", "Findings")}</h2>
         </div>
         <button type="button" className={LINK_CLASS} onClick={() => openDrawer("all")}>
-          Ver los {insights.length} hallazgos
+          {t(
+            `Ver los ${insights.length} hallazgos`,
+            insights.length === 1 ? "See the 1 finding" : `See the ${insights.length} findings`
+          )}
         </button>
       </div>
 
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <ReadingPanel
-          label="Riesgo principal"
+          label={t("Riesgo principal", "Main risk")}
           insight={grouped.biggestRisk}
-          fallback="No hay datos suficientes con los filtros actuales."
+          fallback={t("No hay datos suficientes con los filtros actuales.", "Not enough data with the current filters.")}
           onSeeDetails={() => openDrawer("risk")}
         />
         <ReadingPanel
-          label="Etapa más fuerte"
+          label={t("Etapa más fuerte", "Strongest stage")}
           insight={grouped.strongestStage}
-          fallback="Todavía no hay una fortaleza clara."
+          fallback={t("Todavía no hay una fortaleza clara.", "No clear strength yet.")}
           onSeeDetails={() => openDrawer("strength")}
         />
         <ReadingPanel
-          label="Oportunidad"
+          label={t("Oportunidad", "Opportunity")}
           insight={grouped.strategicOpportunity}
-          fallback="Todavía no aparece una oportunidad clara."
+          fallback={t("Todavía no aparece una oportunidad clara.", "No clear opportunity yet.")}
           onSeeDetails={() => openDrawer("opportunity")}
         />
         <ExperiencePanel csat={grouped.csat} nps={grouped.nps} onSeeDetails={() => openDrawer("experience")} />
@@ -340,19 +354,22 @@ export default function JourneyInsights({ insights, focusLabel }: JourneyInsight
           <button
             type="button"
             className="absolute inset-0 bg-tinta/30"
-            aria-label="Cerrar el panel de hallazgos"
+            aria-label={t("Cerrar el panel de hallazgos", "Close the findings panel")}
             onClick={() => setDrawerOpen(false)}
           />
           <aside
             role="dialog"
             aria-modal="true"
-            aria-label="Todos los hallazgos"
+            aria-label={t("Todos los hallazgos", "All findings")}
             className="absolute right-0 top-0 flex h-full w-full max-w-[560px] flex-col border-l border-filete bg-white"
           >
             <div className="flex items-start justify-between gap-3 border-b border-filete px-6 pb-4 pt-6">
               <div className="flex flex-col gap-1.5">
-                <span className="etiqueta text-[11px]">Lectura{subject ? ` · ${subject}` : ""}</span>
-                <h3 className="m-0 text-2xl font-medium">Todos los hallazgos</h3>
+                <span className="etiqueta text-[11px]">
+                  {t("Lectura", "Reading")}
+                  {subject ? ` · ${subject}` : ""}
+                </span>
+                <h3 className="m-0 text-2xl font-medium">{t("Todos los hallazgos", "All findings")}</h3>
               </div>
               <button
                 type="button"
@@ -360,19 +377,19 @@ export default function JourneyInsights({ insights, focusLabel }: JourneyInsight
                 className="h-10 border border-borde bg-white px-4 text-sm font-medium text-marca hover:border-marca"
                 onClick={() => setDrawerOpen(false)}
               >
-                Cerrar
+                {t("Cerrar", "Close")}
               </button>
             </div>
 
             <div className="px-6 pt-4">
-              <div role="group" aria-label="Tipo de hallazgo" className="flex w-fit flex-wrap divide-x divide-filete border border-borde">
+              <div role="group" aria-label={t("Tipo de hallazgo", "Finding type")} className="flex w-fit flex-wrap divide-x divide-filete border border-borde">
                 {(
                   [
-                    ["all", "Todos"],
-                    ["risk", KIND_LABEL.risk],
-                    ["strength", KIND_LABEL.strength],
-                    ["opportunity", KIND_LABEL.opportunity],
-                    ["experience", KIND_LABEL.experience],
+                    ["all", t("Todos", "All")],
+                    ["risk", KIND_LABEL.risk[lang]],
+                    ["strength", KIND_LABEL.strength[lang]],
+                    ["opportunity", KIND_LABEL.opportunity[lang]],
+                    ["experience", KIND_LABEL.experience[lang]],
                   ] as const
                 ).map(([value, label]) => (
                   <button
@@ -392,8 +409,8 @@ export default function JourneyInsights({ insights, focusLabel }: JourneyInsight
 
             <div className="flex-1 overflow-auto px-6 pb-6 pt-2">
               {drawerInsights.map((insight) => {
-                const metric = metricOf(insight);
-                const entity = getInsightEntityLabel(insight);
+                const metric = metricOf(insight, lang);
+                const entity = getInsightEntityLabel(insight, lang);
                 return (
                   <article key={insight.id} className="flex flex-col gap-1.5 border-b border-filete py-4">
                     <div className="flex items-baseline justify-between gap-3">
@@ -402,14 +419,14 @@ export default function JourneyInsights({ insights, focusLabel }: JourneyInsight
                         <span className={`shrink-0 text-sm font-semibold tabular-nums ${metric.tone}`}>{metric.text}</span>
                       ) : null}
                     </div>
-                    <p className="m-0 text-base font-semibold">{headlineOf(insight)}</p>
+                    <p className="m-0 text-base font-semibold">{headlineOf(insight, lang)}</p>
                     <p className="m-0 font-serif text-[15px] leading-relaxed text-prosa">{insight.description}</p>
                     {entity ? <p className="m-0 text-xs text-gris">{entity}</p> : null}
                   </article>
                 );
               })}
               {!drawerInsights.length && (
-                <p className="py-4 font-serif text-sm text-gris">No hay hallazgos de este tipo.</p>
+                <p className="py-4 font-serif text-sm text-gris">{t("No hay hallazgos de este tipo.", "No findings of this type.")}</p>
               )}
             </div>
           </aside>

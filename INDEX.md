@@ -141,6 +141,8 @@ Todo el frontend pasa por aquí; nunca se llama a FastAPI o Supabase directo des
 |---|---|
 | lib/api.ts | Cliente tipado del gateway interno `/api/*` (todas las llamadas fetch del frontend). |
 | lib/types.ts | Tipos compartidos de dominio (Journey/Network/Tracking). |
+| lib/i18n.tsx | Idioma de la interfaz (es/en): `LanguageProvider`, `useLang()` → `t(es, en)`, `lang`, `locale`. Reexporta i18n-shared. |
+| lib/i18n-shared.ts | Parte del idioma usable en servidor: tipo `Lang`, cookie `bbs_lang`, `normalizeLang`, `pick`, `localeOf`. |
 | lib/supabase/config.ts | `isSupabaseAuthEnabled()` y config de Supabase para el cliente. |
 | lib/supabase/browser.ts | Cliente Supabase de navegador. |
 | utils/supabase/client.ts, server.ts, middleware.ts | Clientes Supabase por contexto (browser/server/middleware), vía `@supabase/ssr`. |

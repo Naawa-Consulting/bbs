@@ -2,6 +2,8 @@
 // La clasificación es por nombre del touchpoint; lo que no encaja cae en «Otros» para que nunca se
 // pierda un nodo. Si aparece un touchpoint nuevo, basta con agregarlo a la regla que corresponda.
 
+import type { Lang } from "../../lib/i18n-shared";
+
 export const MEDIA_TYPES = [
   "Medios masivos",
   "Social y digital pagado",
@@ -70,3 +72,18 @@ export function mediaTypeOf(label: string): MediaType {
 }
 
 export const MEDIA_TYPE_ORDER: MediaType[] = [...MEDIA_TYPES, "Otros"];
+
+const MEDIA_TYPE_EN: Record<MediaType, string> = {
+  "Medios masivos": "Mass media",
+  "Social y digital pagado": "Paid social & digital",
+  "Social orgánico": "Organic social",
+  "Búsqueda y web": "Search & web",
+  Comercio: "Commerce",
+  "Personas y eventos": "People & events",
+  Otros: "Other",
+};
+
+/** Nombre visible del tipo de medio. La clave interna (en español) no cambia: otras partes la comparan. */
+export function mediaTypeLabel(type: MediaType, lang: Lang): string {
+  return lang === "en" ? MEDIA_TYPE_EN[type] : type;
+}

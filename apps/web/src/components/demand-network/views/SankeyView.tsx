@@ -8,6 +8,8 @@ import { useMemo, useState } from "react";
 
 import NetworkFigure, { METRIC_NOUN, METRIC_UNIT, Segmented } from "./NetworkFigure";
 import { buildEntityTable, isHighlighted, pct1 } from "./entityTable";
+import { useLang } from "../../../lib/i18n";
+
 import type { DNLink, DNMetric, DNNode } from "./types";
 
 const MAX_ENTITIES = 10;
@@ -39,6 +41,8 @@ export default function SankeyView({
   entitySingular: string;
   source: string;
 }) {
+  const { t, lang } = useLang();
+  const noun = METRIC_NOUN[lang][metricMode];
   const [perEntity, setPerEntity] = useState(3);
   const table = useMemo(() => buildEntityTable(nodes, links, metricMode), [links, metricMode, nodes]);
 
@@ -108,14 +112,22 @@ export default function SankeyView({
 
   return (
     <NetworkFigure
-      label={`Gráfica 1 · ${METRIC_UNIT[metricMode]}, top ${perEntity} touchpoints por ${entitySingular}`}
-      title={`Flujo de ${METRIC_NOUN[metricMode]}: de ${entityLabel} a touchpoint`}
-      note={`Grosor de banda: ${METRIC_NOUN[metricMode]}. A la derecha, la suma por touchpoint.${
-        anyHighlight ? ` Verde: ${highlight}.` : " Elige un sector en «Resaltar» para verlo en verde."
-      }${table.rows.length > MAX_ENTITIES ? ` Se muestran las ${MAX_ENTITIES} entidades con más ${METRIC_NOUN[metricMode]}.` : ""}`}
+      label={t(
+        `Gráfica 1 · ${METRIC_UNIT.es[metricMode]}, top ${perEntity} touchpoints por ${entitySingular}`,
+        `Chart 1 · ${METRIC_UNIT.en[metricMode]}, top ${perEntity} touchpoints per ${entitySingular}`
+      )}
+      title={t(`Flujo de ${noun}: de ${entityLabel} a touchpoint`, `${noun[0].toUpperCase()}${noun.slice(1)} flow: from ${entityLabel} to touchpoint`)}
+      note={t(
+        `Grosor de banda: ${noun}. A la derecha, la suma por touchpoint.${
+          anyHighlight ? ` Verde: ${highlight}.` : " Elige un sector en «Resaltar» para verlo en verde."
+        }${table.rows.length > MAX_ENTITIES ? ` Se muestran las ${MAX_ENTITIES} entidades con más ${noun}.` : ""}`,
+        `Band width: ${noun}. On the right, the sum per touchpoint.${
+          anyHighlight ? ` Green: ${highlight}.` : " Pick a sector in “Highlight” to see it in green."
+        }${table.rows.length > MAX_ENTITIES ? ` Showing the ${MAX_ENTITIES} entities with the most ${noun}.` : ""}`
+      )}
       actions={
         <Segmented
-          label="Touchpoints por fila"
+          label={t("Touchpoints por fila", "Touchpoints per row")}
           value={perEntity}
           options={[
             { value: 3, label: "Top 3" },
@@ -131,9 +143,14 @@ export default function SankeyView({
           <svg
             viewBox={`0 0 ${VB_W} ${r1(layout.height)}`}
             role="img"
-            aria-label={`Flujo de ${layout.leftNodes.length} entidades hacia ${layout.rightNodes.length} touchpoints.${
-              topTp ? ` ${topTp.label} concentra ${pct1(topTp.total)} puntos.` : ""
-            }`}
+            aria-label={t(
+              `Flujo de ${layout.leftNodes.length} entidades hacia ${layout.rightNodes.length} touchpoints.${
+                topTp ? ` ${topTp.label} concentra ${pct1(topTp.total)} puntos.` : ""
+              }`,
+              `Flow from ${layout.leftNodes.length} entities to ${layout.rightNodes.length} touchpoints.${
+                topTp ? ` ${topTp.label} accounts for ${pct1(topTp.total)} points.` : ""
+              }`
+            )}
             className="block h-auto w-full min-w-[760px] font-sans"
           >
             <g>
@@ -180,7 +197,7 @@ export default function SankeyView({
           </svg>
         </div>
       ) : (
-        <p className="font-serif text-sm text-gris">No hay conexiones con datos para esta selección.</p>
+        <p className="font-serif text-sm text-gris">{t("No hay conexiones con datos para esta selección.", "No connections with data for this selection.")}</p>
       )}
     </NetworkFigure>
   );
