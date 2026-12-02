@@ -130,9 +130,7 @@ Todo el frontend pasa por aquí; nunca se llama a FastAPI o Supabase directo des
 | journey/data/stageNames.ts | Nombres de etapa en español y formatos de pts / % compartidos por los textos de Journey. |
 | journey/heatmap/buildJourneyHeatmap.ts | Construye la matriz del heatmap (benchmarks + marcas). |
 | journey/insights/generateJourneyInsights.ts | Genera los hallazgos (textos en español) a partir del modelo Journey. |
-| tracking/components/TrackingCharts.tsx | Gráficos de series de Tracking. |
-| tracking/components/TrackingComparisonTable.tsx | Tabla de comparación por periodo. |
-| tracking/components/TrackingKpiStrip.tsx | Tira de KPIs de Tracking. |
+| tracking/components/TrendsView.tsx | Vista de Tendencias (rediseño naawa): cifras clave con cambio comparable, evolución con entidad resaltada, cambio entre periodos y tablas por entidad y por touchpoint. |
 | tracking/components/TrackingStudyPicker.tsx | Selector de estudios/periodos para Tracking. |
 | tracking/data/buildTrackingSeriesModel.ts | Construye el modelo de series a partir de la respuesta de la API. |
 | tracking/export/exportTrackingXlsx.ts | Exporta la comparación visible a Excel. |
