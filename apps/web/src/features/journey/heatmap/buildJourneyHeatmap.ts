@@ -5,6 +5,8 @@ import type {
   JourneyModel,
   JourneyStage,
 } from "../data/journeySchema";
+import { pick, type Lang } from "../../../lib/i18n-shared";
+import { stageName } from "../data/stageNames";
 
 export type HeatmapColumn =
   | {
@@ -66,6 +68,7 @@ type BuildJourneyHeatmapOptions = {
   };
   selectionBenchmarkSampleN?: number;
   globalBenchmarkSampleN?: number;
+  lang?: Lang;
 };
 
 const stageVal = (brand: JourneyBrandAggregate, stage: JourneyStage) =>
@@ -75,14 +78,6 @@ const convVal = (brand: JourneyBrandAggregate, fromStage: JourneyStage, toStage:
   brand.links.find((item) => item.fromStage === fromStage && item.toStage === toStage) ?? null;
 const isAdAwarenessStage = (stage: JourneyStage) => stage === "Ad Awareness";
 
-const stageLabel = (stage: JourneyStage) => {
-  if (stage === "Brand Awareness") return "Brand Awareness";
-  if (stage === "Ad Awareness") return "Ad Awareness";
-  if (stage === "Brand Consideration") return "Brand Consideration";
-  if (stage === "Brand Purchase") return "Brand Purchase";
-  if (stage === "Brand Satisfaction") return "Brand Satisfaction";
-  return "Brand Recommendation";
-};
 
 export function buildJourneyHeatmap(
   model: JourneyModel,
@@ -90,6 +85,8 @@ export function buildJourneyHeatmap(
   maxBrands = 10,
   options?: BuildJourneyHeatmapOptions
 ): JourneyHeatmapMatrix {
+  const lang: Lang = options?.lang ?? "es";
+  const stageLabel = (stage: JourneyStage) => stageName(stage, lang);
   const totalStudies = new Set(model.rows.map((row) => row.studyId)).size;
   const studySampleById = new Map<string, number>();
   // Per brand, per study: dedupe multiple rows for the same (brand, study) pair by
@@ -151,7 +148,7 @@ export function buildJourneyHeatmap(
     const toStage = conversionStages[i + 1];
     columns.push({
       key: `conv:${fromStage}->${toStage}`,
-      label: `${stageLabel(fromStage)} -> ${stageLabel(toStage)}`,
+      label: `${stageLabel(fromStage)} → ${stageLabel(toStage)}`,
       group: "conversion",
       fromStage,
       toStage,
@@ -160,7 +157,7 @@ export function buildJourneyHeatmap(
   }
   columns.push({ key: "csat", label: "CSAT", group: "metric", clamp: 0.15 });
   columns.push({ key: "nps", label: "NPS", group: "metric", clamp: 0.15 });
-  columns.push({ key: "journey_index", label: "Journey Index", group: "metric", clamp: 20 });
+  columns.push({ key: "journey_index", label: pick(lang, "Índice", "Index"), group: "metric", clamp: 20 });
 
   const selectionBenchmark = options?.selectionBenchmark ?? {
     aggregate: model.benchmarkStageAggregates,
@@ -261,13 +258,13 @@ export function buildJourneyHeatmap(
   const rows: HeatmapRow[] = [
     {
       key: "benchmark-global",
-      brandName: "Global Benchmark",
+      brandName: pick(lang, "Benchmark global", "Global benchmark"),
       isBenchmark: true,
       cells: createBenchmarkCells(globalBenchmark.aggregate, globalBenchmark.journeyIndex, globalBenchmarkSampleN),
     },
     {
       key: "benchmark-selection",
-      brandName: "Selection Benchmark",
+      brandName: pick(lang, "Benchmark de la selección", "Selection benchmark"),
       isBenchmark: true,
       cells: createBenchmarkCells(
         selectionBenchmark.aggregate,

@@ -3,10 +3,12 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createSupabaseBrowserClient } from "../../lib/supabase/browser";
+import { useLang } from "../../lib/i18n";
 
 export default function AuthPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { t } = useLang();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -54,7 +56,7 @@ export default function AuthPage() {
     setError(null);
     setMessage(null);
     if (!email.trim() || !password.trim()) {
-      setError("Enter your email and password.");
+      setError(t("Escribe tu correo y contraseña.", "Enter your email and password."));
       return;
     }
     setLoadingLogin(true);
@@ -70,7 +72,7 @@ export default function AuthPage() {
         router.replace(nextPath);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to sign in.");
+      setError(err instanceof Error ? err.message : t("No se pudo iniciar sesión.", "Unable to sign in."));
     } finally {
       setLoadingLogin(false);
     }
@@ -80,7 +82,12 @@ export default function AuthPage() {
     setError(null);
     setMessage(null);
     if (!email.trim()) {
-      setError("Enter your email to send password recovery link.");
+      setError(
+        t(
+          "Escribe tu correo para enviarte el enlace de recuperación de contraseña.",
+          "Enter your email to send password recovery link."
+        )
+      );
       return;
     }
     setLoadingRecovery(true);
@@ -93,60 +100,76 @@ export default function AuthPage() {
       if (recoveryError) {
         setError(recoveryError.message);
       } else {
-        setMessage("Recovery link sent. Check your email.");
+        setMessage(t("Enlace de recuperación enviado. Revisa tu correo.", "Recovery link sent. Check your email."));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to send recovery link.");
+      setError(err instanceof Error ? err.message : t("No se pudo enviar el enlace de recuperación.", "Unable to send recovery link."));
     } finally {
       setLoadingRecovery(false);
     }
   }
 
   return (
-    <div className="mx-auto mt-16 max-w-md rounded-2xl border border-ink/10 bg-white p-6 shadow-sm">
-      <h1 className="text-xl font-semibold text-ink">BBS Sign in</h1>
-      <p className="mt-1 text-sm text-slate">Sign in with email and password.</p>
+    <div className="mx-auto mt-16 max-w-md border border-filete bg-white p-8">
+      <div className="flex items-center gap-3 border-b border-filete pb-5">
+        <img src="/brand/naawa-logo.svg" alt="naawa" width={64} height={21} className="block h-auto w-16" />
+        <span className="text-sm font-semibold tracking-[0.08em] text-tinta">BBS</span>
+      </div>
+      <h1 className="m-0 mt-6 text-[28px] font-semibold leading-tight tracking-[-0.01em] text-tinta">
+        {t("Iniciar sesión", "Sign in")}
+      </h1>
+      <p className="m-0 mt-2 font-serif text-[15px] leading-relaxed text-prosa">
+        {t("Inicia sesión con tu correo y contraseña.", "Sign in with email and password.")}
+      </p>
 
       {!enabled ? (
-        <p className="mt-4 rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          Auth mode is disabled. Set `BBS_AUTH_MODE=supabase` and `NEXT_PUBLIC_BBS_AUTH_MODE=supabase`.
+        <p className="m-0 mt-5 bg-niebla px-4 py-3 font-serif text-sm leading-relaxed text-prosa">
+          {t(
+            "El modo de autenticación está desactivado. Define `BBS_AUTH_MODE=supabase` y `NEXT_PUBLIC_BBS_AUTH_MODE=supabase`.",
+            "Auth mode is disabled. Set `BBS_AUTH_MODE=supabase` and `NEXT_PUBLIC_BBS_AUTH_MODE=supabase`."
+          )}
         </p>
       ) : (
-        <form className="mt-5 space-y-3" onSubmit={handleLogin}>
+        <form className="mt-6 space-y-3" onSubmit={handleLogin}>
           <input
             type="email"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
-            placeholder="you@company.com"
-            className="w-full rounded-xl border border-ink/10 px-3 py-2 text-sm outline-none ring-emerald-200 focus:ring"
+            placeholder={t("tu@empresa.com", "you@company.com")}
+            aria-label={t("Correo", "Email")}
+            className="h-11 w-full border border-borde bg-white px-3 text-sm text-tinta outline-none focus-visible:border-marca"
           />
           <input
             type="password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            placeholder="Password"
-            className="w-full rounded-xl border border-ink/10 px-3 py-2 text-sm outline-none ring-emerald-200 focus:ring"
+            placeholder={t("Contraseña", "Password")}
+            aria-label={t("Contraseña", "Password")}
+            className="h-11 w-full border border-borde bg-white px-3 text-sm text-tinta outline-none focus-visible:border-marca"
           />
           <button
             type="submit"
             disabled={loadingLogin}
-            className="w-full rounded-xl bg-ink px-3 py-2 text-sm font-medium text-white disabled:opacity-60"
+            className="h-11 w-full bg-marca px-[18px] text-sm font-medium text-white hover:bg-tinta disabled:opacity-60"
           >
-            {loadingLogin ? "Signing in..." : "Sign in"}
+            {loadingLogin ? t("Iniciando sesión...", "Signing in...") : t("Iniciar sesión", "Sign in")}
           </button>
           <button
             type="button"
             disabled={loadingRecovery}
             onClick={handleSendRecovery}
-            className="w-full rounded-xl border border-ink/10 bg-white px-3 py-2 text-sm font-medium text-ink disabled:opacity-60"
+            className="h-11 w-full border border-borde bg-white px-4 text-sm font-medium text-marca hover:border-marca disabled:opacity-60"
           >
-            {loadingRecovery ? "Sending..." : "Recover password"}
+            {loadingRecovery ? t("Enviando...", "Sending...") : t("Recuperar contraseña", "Recover password")}
           </button>
-          <p className="text-xs text-slate">
-            First-time users should use the invitation email. Use this only for password recovery.
+          <p className="m-0 font-serif text-sm text-gris">
+            {t(
+              "Si es tu primer acceso, usa el correo de invitación. Usa esto solo para recuperar tu contraseña.",
+              "First-time users should use the invitation email. Use this only for password recovery."
+            )}
           </p>
-          {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
-          {error ? <p className="text-sm text-rose-600">{error}</p> : null}
+          {message ? <p className="m-0 text-sm text-marca">{message}</p> : null}
+          {error ? <p className="m-0 text-sm text-terracota">{error}</p> : null}
         </form>
       )}
     </div>

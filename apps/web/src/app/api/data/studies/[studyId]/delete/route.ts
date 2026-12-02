@@ -47,7 +47,16 @@ async function deleteByIds(table: string, ids: string[]) {
 }
 
 async function deleteSnapshotByStudy(studyId: string) {
-  const tables = ["journey_metrics", "touchpoint_metrics", "study_catalog"];
+  // respondent_facts / respondent_demographics van primero: si se borrara el catálogo
+  // antes, un fallo posterior dejaría millones de filas huérfanas sin forma de
+  // encontrarlas desde la UI.
+  const tables = [
+    "respondent_facts",
+    "respondent_demographics",
+    "journey_metrics",
+    "touchpoint_metrics",
+    "study_catalog",
+  ];
   const warnings: Array<{ table: string; error: unknown }> = [];
   for (const table of tables) {
     const result = await supabaseAdminPostgrest(

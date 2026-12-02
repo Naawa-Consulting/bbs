@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -6,21 +6,21 @@ import { useSearchParams } from "next/navigation";
 
 import { postTrackingSeriesDetailed } from "../../lib/api";
 import { useScope } from "../../components/layout/ScopeProvider";
-import TrackingKpiStrip from "../../features/tracking/components/TrackingKpiStrip";
-import TrackingComparisonTable from "../../features/tracking/components/TrackingComparisonTable";
-import TrackingCharts from "../../features/tracking/components/TrackingCharts";
+import TrendsView from "../../features/tracking/components/TrendsView";
 import { exportTrackingXlsx } from "../../features/tracking/export/exportTrackingXlsx";
 import {
   buildTrackingSeriesModel,
   filterTrackingSeriesByBrands,
 } from "../../features/tracking/data/buildTrackingSeriesModel";
 import type { TrackingSeriesModel } from "../../features/tracking/types";
+import { useLang } from "../../lib/i18n";
 
 type LoadState = "idle" | "loading" | "error";
 
 export default function TrackingPage() {
   const searchParams = useSearchParams();
   const { scope, setTrackingBrandOptions } = useScope();
+  const { t, lang } = useLang();
 
   const advancedOpen = searchParams.get("scope_advanced") === "1";
   const [advancedSlot, setAdvancedSlot] = useState<HTMLElement | null>(null);
@@ -99,7 +99,7 @@ export default function TrackingPage() {
       if (controller.signal.aborted || seq !== requestSeqRef.current) return;
       if (!result.ok || !result.data) {
         setState("error");
-        setError(result.error || "Unable to load trends series.");
+        setError(result.error || null);
         setTrackingBrandOptions(null);
         return;
       }
@@ -129,7 +129,7 @@ export default function TrackingPage() {
     load().catch((err) => {
       if (controller.signal.aborted || seq !== requestSeqRef.current) return;
       setState("error");
-      setError(err instanceof Error ? err.message : "Unable to load trends series.");
+      setError(err instanceof Error ? err.message : null);
       setTrackingBrandOptions(null);
     });
 
@@ -148,77 +148,72 @@ export default function TrackingPage() {
 
   const advancedControlsContent =
     advancedOpen && advancedSlot ? (
-      <section className="main-surface rounded-3xl p-4">
-        <h3 className="text-sm font-semibold text-ink">Trends controls</h3>
-        <p className="mt-1 text-xs text-slate">
-          Comparacion automatica por{" "}
-          <span className="font-medium text-ink">
-            {model?.resolved_granularity === "quarter" ? "trimestre" : "ano"}
+      <section className="border border-filete bg-white p-4">
+        <span className="etiqueta text-[11px]">{t("Controles de Tendencias", "Trends controls")}</span>
+        <p className="m-0 mt-1.5 font-serif text-sm text-prosa">
+          {t("Comparación automática por", "Automatic comparison by")}{" "}
+          <span className="font-medium text-tinta">
+            {model?.resolved_granularity === "quarter" ? t("trimestre", "quarter") : t("año", "year")}
           </span>
-          . Selecciona Sector/Subsector/Category en la barra de filtros global.
-        </p>
-        <p className="mt-1 text-xs text-slate">
-          Desglose actual: <span className="font-medium text-ink">{model?.entity_label || "Brand"}</span>
+          .{" "}
+          {t(
+            "Elige sector, subsector o categoría en la barra de alcance.",
+            "Choose a sector, subsector or category in the scope bar."
+          )}
         </p>
         {model?.meta?.warnings?.length ? (
-          <p className="mt-2 text-xs text-amber-700">{model.meta.warnings[0]}</p>
+          <p className="m-0 mt-2 font-serif text-sm text-terracota">{model.meta.warnings[0]}</p>
         ) : null}
       </section>
     ) : null;
 
-  const periodsLabel = useMemo(() => {
-    if (!model?.periods?.length) return "-";
-    return model.periods.map((item) => item.label).join(" | ");
-  }, [model]);
+  const sourceText = useMemo(() => {
+    const years = (model?.periods ?? []).map((p) => p.key.slice(0, 4)).filter((y) => /^\d{4}$/.test(y));
+    const first = years[0];
+    const last = years[years.length - 1];
+    const range = first ? (first === last ? ` ${first}` : ` ${first}–${last}`) : "";
+    return lang === "en"
+      ? `Source: BBS, consolidated study base${range}.`
+      : `Fuente: BBS, base consolidada de estudios${range}.`;
+  }, [model, lang]);
 
   return (
-    <main className="space-y-6">
+    <main className="flex flex-col gap-8">
       {advancedControlsContent && advancedSlot ? createPortal(advancedControlsContent, advancedSlot) : null}
 
-      {state === "loading" && (
-        <section className="main-surface rounded-3xl p-5">
-          <p className="text-sm text-slate">Construyendo trends por periodos...</p>
-        </section>
-      )}
+      {state === "loading" && !model ? (
+        <div className="flex flex-col gap-3.5">
+          <h1 className="m-0 text-[40px] font-semibold leading-[1.1] tracking-[-0.02em]">{t("Tendencias", "Trends")}</h1>
+          <div className="h-[640px] animate-pulse border border-filete bg-humo" aria-label={t("Cargando tendencias", "Loading trends")} />
+        </div>
+      ) : null}
 
       {state === "error" && (
-        <section className="main-surface rounded-3xl p-5">
-          <p className="text-sm text-rose-600">{error || "Unable to load trends."}</p>
-        </section>
+        <div className="border border-terracota/40 bg-white p-6">
+          <p className="m-0 font-serif text-sm text-terracota">{error || t("No se pudieron cargar las tendencias.", "Could not load trends.")}</p>
+        </div>
       )}
 
-      {model && (
-        <>
-          <section className="main-surface rounded-3xl p-5">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h1 className="text-xl font-semibold text-ink">Trends</h1>
-                <p className="text-sm text-slate">
-                  {model.resolved_granularity === "year"
-                    ? "Comparativa ano contra ano"
-                    : "Comparativa trimestre contra trimestre"}{" "}
-                  - {periodsLabel}
-                </p>
-                <p className="text-xs text-slate">Desglose actual: {model.entity_label}</p>
-              </div>
+      {model && state !== "error" ? (
+        <div className={state === "loading" ? "pointer-events-none opacity-60 transition-opacity" : "transition-opacity"} aria-busy={state === "loading"}>
+          {model.meta?.warnings?.length ? (
+            <div className="mb-4 border border-borde bg-white px-4 py-3 font-serif text-sm text-prosa">{model.meta.warnings[0]}</div>
+          ) : null}
+          <TrendsView
+            model={model}
+            sourceText={sourceText}
+            headerActions={
               <button
                 type="button"
-                className="rounded-full border border-ink/10 bg-white px-3 py-2 text-xs font-medium text-ink shadow-sm transition hover:bg-slate-50"
-                onClick={() => void exportTrackingXlsx(model)}
+                className="h-11 bg-marca px-[18px] text-sm font-medium text-white hover:bg-tinta"
+                onClick={() => void exportTrackingXlsx(model, lang)}
               >
-                Exportar Excel
+                {t("Exportar Excel", "Export to Excel")}
               </button>
-            </div>
-            <TrackingKpiStrip model={model} />
-          </section>
-
-          <TrackingCharts model={model} entity="primary" rowLabel={model.entity_label} />
-          <TrackingComparisonTable model={model} entity="primary" rowLabel={model.entity_label} />
-
-          <TrackingCharts model={model} entity="secondary" rowLabel="Touchpoint" />
-          <TrackingComparisonTable model={model} entity="secondary" rowLabel="Touchpoint" />
-        </>
-      )}
+            }
+          />
+        </div>
+      ) : null}
     </main>
   );
 }

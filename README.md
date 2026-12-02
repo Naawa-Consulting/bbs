@@ -1,4 +1,4 @@
-﻿# Brand Benchmark Suite (BBS)
+# Brand Benchmark Suite (BBS)
 
 Monorepo for the BBS product with three core analytics experiences:
 - Journey
@@ -8,7 +8,12 @@ Monorepo for the BBS product with three core analytics experiences:
 Plus Admin tools for data ingestion, validation, taxonomy, and rules.
 
 ## Estado actual
-_Última actualización: 2026-09-02_
+_Última actualización: 2026-12-02_
+
+- **Rediseño visual con la marca naawa en curso.** El diseño está en el lienzo «BBS ·
+  rediseño naawa» (claude.ai/artifact/PumKYZnF7AiScaAhyZS77p). Ya implementados en `apps/web`: tokens,
+  fuentes, header, Scope Bar, pie de página, **Journey**, **Network**, **Tendencias** y **Agente**. Todo
+  commiteado en la rama `rediseno-naawa` (5 commits sobre `master`, sin push). Detalle y pendientes en BITACORA.md, entrada 2026-12-02.
 
 - **v2 Fase 0 is done: diagnostic (BITACORA 2026-09-01 cont. 9) + all three P0 items shipped
   (BITACORA 2026-09-02).** The framing that drove it: production runs in `supabase` mode, so the
@@ -17,10 +22,13 @@ _Última actualización: 2026-09-02_
   with a category selected, and from **12.05 MB to 2.25 MB** unscoped. The shared
   `question_map_v0.csv` is retired (archived under `warehouse/_archive/`), which removes the root
   cause of the Question Mapper race rather than mitigating it.
-- Still open from that phase: the demographic-filter gap (the user chose to fix it properly by adding
-  a demographic dimension to the marts — blocked on defining which cuts the business uses; the
-  filters stay visible and inert until then), the Agent's data access rework, and hardening
-  `analytics.py` against Storage's HTTP 429 on multi-study fan-out.
+- **The demographic-filter gap is closed (2026-09-02).** Respondent-level data now lives in Postgres
+  and all four analytics RPCs apply gender / NSE / age; state was dropped as unreportable at these
+  sample sizes. Unfiltered output is byte-identical to before, verified by hash. See BITACORA.md
+  2026-09-02 and `supabase/sql/031`-`037`.
+- Still open from that phase: the small-sample warning (decided: warn, never hide), the Agent's data
+  access rework, hardening `analytics.py` against Storage's HTTP 429 on multi-study fan-out, and one
+  more optimization pass on filtered Tracking (1.6 s worst case measured).
 - Vercel + Supabase deployment mode is live in read-only beta alongside the legacy FastAPI backend
   (`BBS_DATA_SOURCE` switches between them; see "Vercel + Supabase Deployment Mode" below).
 - Push no longer scans the full curated corpus per study pushed: the 3 cross-study imputation rate
@@ -210,15 +218,26 @@ Example:
 ## Known Constraints
 - Some historical studies have incomplete stages; model handles missingness without zero imputation.
 - Taxonomy metadata gaps may produce `Unassigned` buckets.
-- **Demographic filters (Gender/NSE/State/Age) are a no-op in `supabase` mode (production).**
+- **Demographic filters now work in `supabase` mode** (gender / NSE / age; state was dropped
+  2026-09-02 because ~440 respondents per study over 32 states cannot produce a reportable number).
+  All four analytics RPCs compute over respondent-level data when a demographic filter is present,
+  and keep serving the pre-aggregated tables when it is not — so unfiltered output is byte-identical
+  to before. Verified against the `legacy` path: touchpoints 4,620/4,620 values, Journey 495/588 with
+  every difference accounted for (92 by the agreed imputation-rescaling behavior, 1 by a documented
+  ±0.1 rounding limit). See BITACORA.md 2026-09-02 and `supabase/sql/031`-`037`.
+- The former no-op behavior, for the record: **Demographic filters used to be a no-op in `supabase`
+  mode.**
   `journey_metrics`/`touchpoint_metrics` are aggregated at `study × brand [× touchpoint]` with no
   demographic dimension, and none of the four analytics RPCs accept those parameters — the Next
   gateway sends them and the RPC silently ignores them. They do work in `legacy` mode (respondent-level
   filtering in DuckDB). This is the third known legacy→Supabase fidelity gap, alongside `bbs_network`
   (no secondary links, no percentile scaling) and `bbs_tracking_series` (averages unweighted by
   `base_n_population`). Confirmed 2026-09-01 — see BITACORA.md. **The filters are still shown in the
-  Scope Bar and still do nothing**: the agreed fix is to add the dimension to the marts, which needs
-  the business to define the cuts first.
+  Scope Bar and still do nothing in production.** The agreed fix is respondent-level data in
+  Postgres, scoped to gender / NSE / age — state was dropped 2026-09-02 because ~440 respondents per
+  study over 32 states cannot produce a reportable number. Phase 1 (rebuilding the respondent tables
+  of 27 lagging studies) is done: 50 of 51 studies now carry those three dimensions, so the `legacy`
+  path filters correctly across almost the whole corpus.
 - Respondent-level filtering in Tracking/Network is expensive, **but only on the `legacy` path**,
   which production does not execute. Do not treat it as a production bottleneck.
 - Supabase Storage answers **HTTP 429** when a request fans out reads across all ~51 studies, and

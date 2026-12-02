@@ -689,6 +689,23 @@ def _run_push_job(job_id: str, study_ids: list[str], callback_url: str) -> None:
                 }
             )
 
+        # Datos a nivel respondiente: se escriben directo a Postgres desde aquí, no por
+        # el callback — no caben en el límite de 4.5 MB de una función de Vercel. Un
+        # fallo aquí NO tumba el Push: el estudio queda con has_respondent_data=false y
+        # simplemente no participa de las consultas filtradas, que es la misma
+        # degradación que ya aplica legacy cuando un estudio no puede satisfacer un
+        # filtro. Las métricas agregadas, que son el producto principal, se publican
+        # igual. Ver app/data/respondent_push.py.
+        from app.data.respondent_push import push_respondent_data
+
+        respondents_result: dict = {"loaded": [], "failed": []}
+        for study_id in study_ids:
+            try:
+                respondents_result["loaded"].append(push_respondent_data(study_id))
+            except Exception as exc:  # noqa: BLE001
+                logger.exception("respondent push falló para %s durante el job %s", study_id, job_id)
+                respondents_result["failed"].append({"study_id": study_id, "error": str(exc)[:300]})
+
         body = {
             "job_id": job_id,
             "study_ids": study_ids,
@@ -697,6 +714,7 @@ def _run_push_job(job_id: str, study_ids: list[str], callback_url: str) -> None:
             "studies": studies_result,
             "taxonomy": taxonomy_result,
             "demographics": demographics_result,
+            "respondents": respondents_result,
         }
         resp = httpx.post(callback_url, json=body, headers=headers, timeout=90.0, follow_redirects=True)
         if resp.status_code >= 400:
@@ -706,6 +724,41 @@ def _run_push_job(job_id: str, study_ids: list[str], callback_url: str) -> None:
             )
         else:
             logger.info("Push callback to %s succeeded (%s) for job %s", callback_url, resp.status_code, job_id)
+            # Con journey_metrics ya actualizado, se refresca la instantanea de tasas del
+            # modelo de imputacion que usan las consultas filtradas por demograficos
+            # (supabase/sql/035). Tiene que ir DESPUES del callback: es el callback el que
+            # hace el upsert a journey_metrics, que es de donde se entrena el modelo.
+            # Las constantes de negocio se pasan desde aqui para que no se dupliquen en SQL.
+            # Un fallo aqui no invalida el Push: la instantanea anterior sigue sirviendo y
+            # solo queda un poco desactualizada.
+            try:
+                from datetime import datetime as _dt
+
+                from app.routers.analytics import (
+                    CONSIDERATION_EXCLUDED_MARKET_CATEGORIES,
+                    CONSIDERATION_INVALID_YEAR,
+                    CONSIDERATION_TRAIN_MIN_YEAR,
+                )
+                from app.storage.postgres_rpc import get_postgres_rpc
+
+                filas = get_postgres_rpc().call(
+                    "bbs_refresh_rate_model_snapshot",
+                    {
+                        "p_min_year": CONSIDERATION_TRAIN_MIN_YEAR,
+                        "p_invalid_year": CONSIDERATION_INVALID_YEAR,
+                        "p_max_year": _dt.utcnow().year + 1,
+                        "p_excluded_market_categories": sorted(
+                            CONSIDERATION_EXCLUDED_MARKET_CATEGORIES
+                        ),
+                    },
+                )
+                logger.info("rate model snapshot refrescada (%s filas) tras el job %s", filas, job_id)
+            except Exception:
+                logger.exception(
+                    "no se pudo refrescar la rate model snapshot tras el job %s "
+                    "(el Push si termino; las consultas filtradas usaran la instantanea previa)",
+                    job_id,
+                )
     except Exception as exc:
         logger.exception("Push job %s failed before reporting results", job_id)
         try:
@@ -723,6 +776,23 @@ def _run_push_job(job_id: str, study_ids: list[str], callback_url: str) -> None:
                 )
         except Exception:
             logger.exception("Push failure-callback to %s raised for job %s", callback_url, job_id)
+
+
+@router.post("/pipeline/respondents/push")
+def push_respondents(study_id: str = Query(..., description="Study id")) -> dict:
+    """Lleva a Postgres los datos a nivel respondiente de un estudio.
+
+    Separado de /pipeline/push/start a propósito: ese manda su resultado a Vercel por
+    callback, cuyo límite de cuerpo son 4.5 MB, y estos datos son dos órdenes de magnitud
+    más grandes. Este endpoint escribe directo a Postgres desde Render. Ver
+    app/data/respondent_push.py y supabase/sql/031.
+    """
+    from app.data.respondent_push import RespondentPushError, push_respondent_data
+
+    try:
+        return push_respondent_data(study_id)
+    except RespondentPushError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/pipeline/push/start")

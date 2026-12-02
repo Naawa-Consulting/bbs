@@ -3,16 +3,23 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createSupabaseBrowserClient } from "../../../lib/supabase/browser";
+import { useLang } from "../../../lib/i18n";
+
+// Mensajes como pareja { es, en } para que sigan el idioma si se cambia con el mensaje en pantalla;
+// los errores de Supabase llegan en un solo idioma y se muestran tal cual.
+type Msg = string | { es: string; en: string };
 
 export default function ResetPasswordPage() {
   const router = useRouter();
+  const { lang, t } = useLang();
+  const show = (msg: Msg) => (typeof msg === "string" ? msg : msg[lang]);
   const searchParams = useSearchParams();
   const nextPath = useMemo(() => searchParams.get("next") || "/journey", [searchParams]);
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<Msg | null>(null);
+  const [error, setError] = useState<Msg | null>(null);
   const [loading, setLoading] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
 
@@ -37,15 +44,15 @@ export default function ResetPasswordPage() {
     setMessage(null);
 
     if (!sessionReady) {
-      setError("Open this page from the email recovery link.");
+      setError({ es: "Abre esta página desde el enlace de recuperación del correo.", en: "Open this page from the email recovery link." });
       return;
     }
     if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
+      setError({ es: "La contraseña debe tener al menos 8 caracteres.", en: "Password must be at least 8 characters." });
       return;
     }
     if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+      setError({ es: "Las contraseñas no coinciden.", en: "Passwords do not match." });
       return;
     }
 
@@ -57,47 +64,49 @@ export default function ResetPasswordPage() {
         setError(updateError.message);
         return;
       }
-      setMessage("Password updated successfully. Redirecting...");
+      setMessage({ es: "Contraseña actualizada. Redirigiendo…", en: "Password updated successfully. Redirecting…" });
       setTimeout(() => router.replace(nextPath), 900);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to update password.");
+      setError(err instanceof Error ? err.message : { es: "No se pudo actualizar la contraseña.", en: "Unable to update password." });
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="mx-auto mt-16 max-w-md rounded-2xl border border-ink/10 bg-white p-6 shadow-sm">
-      <h1 className="text-xl font-semibold text-ink">Set your password</h1>
-      <p className="mt-1 text-sm text-slate">Complete first-time setup or reset your password.</p>
+    <div className="mx-auto mt-16 max-w-md border border-filete bg-white p-6">
+      <h1 className="m-0 text-[28px] font-semibold leading-tight tracking-[-0.01em] text-tinta">{t("Define tu contraseña", "Set your password")}</h1>
+      <p className="m-0 mt-1.5 font-serif text-[15px] text-prosa">
+        {t("Completa la configuración inicial o restablece tu contraseña.", "Complete first-time setup or reset your password.")}
+      </p>
 
       <form className="mt-5 space-y-3" onSubmit={handleSubmit}>
         <input
           type="password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
-          placeholder="New password"
-          className="w-full rounded-xl border border-ink/10 px-3 py-2 text-sm outline-none ring-emerald-200 focus:ring"
+          placeholder={t("Nueva contraseña", "New password")}
+          className="h-11 w-full border border-borde px-3 text-sm outline-none focus-visible:border-marca"
         />
         <input
           type="password"
           value={confirmPassword}
           onChange={(event) => setConfirmPassword(event.target.value)}
-          placeholder="Confirm password"
-          className="w-full rounded-xl border border-ink/10 px-3 py-2 text-sm outline-none ring-emerald-200 focus:ring"
+          placeholder={t("Confirma la contraseña", "Confirm password")}
+          className="h-11 w-full border border-borde px-3 text-sm outline-none focus-visible:border-marca"
         />
         <button
           type="submit"
           disabled={loading || !sessionReady}
-          className="w-full rounded-xl bg-ink px-3 py-2 text-sm font-medium text-white disabled:opacity-60"
+          className="h-11 w-full bg-marca px-3 text-sm font-medium text-white hover:bg-tinta disabled:opacity-60"
         >
-          {loading ? "Saving..." : "Save password"}
+          {loading ? t("Guardando…", "Saving…") : t("Guardar contraseña", "Save password")}
         </button>
         {!sessionReady ? (
-          <p className="text-xs text-slate">Waiting for a valid recovery session...</p>
+          <p className="text-xs text-gris">{t("Esperando una sesión de recuperación válida…", "Waiting for a valid recovery session…")}</p>
         ) : null}
-        {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
-        {error ? <p className="text-sm text-rose-600">{error}</p> : null}
+        {message ? <p className="text-sm text-marca">{show(message)}</p> : null}
+        {error ? <p className="text-sm text-terracota">{show(error)}</p> : null}
       </form>
     </div>
   );

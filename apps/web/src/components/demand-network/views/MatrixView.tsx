@@ -1,191 +1,162 @@
 "use client";
 
-import ReactECharts from "echarts-for-react";
-import { useMemo } from "react";
+// Vista «Matriz» (lienzo «Network-Matriz»): filas = entidades del nivel (sector, subsector, categoría o
+// marca), columnas = touchpoints ordenados por total. Escala secuencial Niebla → Verde Marca; contorno
+// Grafito en la relación más fuerte; fila de promedio al pie.
 
-import type { HoveredLink } from "../../NetworkCanvas";
-import { buildAggregatedLinks, getLinkId, getMetricValue } from "./helpers";
-import type { DNViewCommonProps } from "./types";
+import { useMemo, useState } from "react";
 
-type MatrixViewProps = DNViewCommonProps;
+import NetworkFigure, { METRIC_NOUN, METRIC_UNIT, SEQ, Segmented, SequentialLegend } from "./NetworkFigure";
+import { buildEntityTable, isHighlighted, pct1 } from "./entityTable";
+import { useLang } from "../../../lib/i18n";
+
+import type { DNLink, DNMetric, DNNode } from "./types";
+
+const MAX_ROWS = 25;
 
 export default function MatrixView({
   nodes,
   links,
   metricMode,
-  selectedNodeId,
-  activeNodeId,
-  activeLinkId,
-  height,
-  onHoverLink,
-  onHoverNode,
-  onSelectNode,
-}: MatrixViewProps) {
-  const nodeById = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
-  const aggregated = useMemo(() => buildAggregatedLinks(links), [links]);
+  highlight,
+  entityLabel,
+  source,
+}: {
+  nodes: DNNode[];
+  links: DNLink[];
+  metricMode: DNMetric;
+  highlight: string | null;
+  entityLabel: string;
+  source: string;
+}) {
+  const { t, lang } = useLang();
+  const noun = METRIC_NOUN[lang][metricMode];
+  const [colCount, setColCount] = useState(11);
+  const table = useMemo(() => buildEntityTable(nodes, links, metricMode), [links, metricMode, nodes]);
+  const cols = table.cols.slice(0, colCount);
+  const rows = table.rows.slice(0, MAX_ROWS);
 
-  const brands = useMemo(
-    () =>
-      nodes
-        .filter((node) => node.type === "brand")
-        .slice()
-        .sort((a, b) => a.label.localeCompare(b.label)),
-    [nodes]
-  );
-
-  const touchpoints = useMemo(() => {
-    const totalByTp = new Map<string, number>();
-    for (const link of aggregated) {
-      if (link.type !== "primary_tp_brand") continue;
-      totalByTp.set(link.source, (totalByTp.get(link.source) || 0) + getMetricValue(link, metricMode));
+  const { max, maxKey } = useMemo(() => {
+    let best = 0;
+    let key = "";
+    for (const row of rows) {
+      for (const col of cols) {
+        const v = row.values.get(col.id) ?? 0;
+        if (v > best) {
+          best = v;
+          key = `${row.id}::${col.id}`;
+        }
+      }
     }
-    return nodes
-      .filter((node) => node.type === "touchpoint")
-      .slice()
-      .sort((a, b) => (totalByTp.get(b.id) || 0) - (totalByTp.get(a.id) || 0));
-  }, [aggregated, metricMode, nodes]);
+    return { max: best || 1, maxKey: key };
+  }, [cols, rows]);
 
-  const brandIndex = useMemo(() => new Map(brands.map((node, idx) => [node.id, idx])), [brands]);
-  const tpIndex = useMemo(() => new Map(touchpoints.map((node, idx) => [node.id, idx])), [touchpoints]);
-
-  const pointPayloadByKey = useMemo(() => {
-    const map = new Map<string, HoveredLink>();
-    for (const link of aggregated) {
-      if (link.type !== "primary_tp_brand") continue;
-      const y = brandIndex.get(link.target);
-      const x = tpIndex.get(link.source);
-      if (typeof x !== "number" || typeof y !== "number") continue;
-      const id = getLinkId(link);
-      map.set(`${x}:${y}`, {
-        id,
-        source: link.source,
-        target: link.target,
-        type: link.type,
-        w_recall_raw: link.w_recall_raw,
-        w_consideration_raw: link.w_consideration_raw,
-        w_purchase_raw: link.w_purchase_raw,
-        n_base: link.n_base,
-        countStudies: link.countStudies,
-      });
-    }
-    return map;
-  }, [aggregated, brandIndex, tpIndex]);
-
-  const option = useMemo(() => {
-    const points: Array<[number, number, number]> = [];
-    for (const link of aggregated) {
-      if (link.type !== "primary_tp_brand") continue;
-      const y = brandIndex.get(link.target);
-      const x = tpIndex.get(link.source);
-      if (typeof x !== "number" || typeof y !== "number") continue;
-      points.push([x, y, getMetricValue(link, metricMode)]);
-    }
-
-    const max = Math.max(0.0001, ...points.map((item) => item[2]));
-
-    return {
-      animation: false,
-      tooltip: {
-        trigger: "item",
-        formatter: (params: any) => {
-          const [x, y, value] = params.data as [number, number, number];
-          const tp = touchpoints[x]?.label || "-";
-          const brand = brands[y]?.label || "-";
-          return `${brand} ? ${tp}<br/>Value: ${(value * 100).toFixed(1)}%`;
-        },
-      },
-      grid: {
-        left: 160,
-        right: 18,
-        top: 16,
-        bottom: 90,
-      },
-      xAxis: {
-        type: "category",
-        data: touchpoints.map((node) => node.label),
-        axisLabel: { rotate: 40, fontSize: 10, color: "#475569" },
-        axisTick: { show: false },
-        axisLine: { lineStyle: { color: "rgba(15,23,42,0.14)" } },
-      },
-      yAxis: {
-        type: "category",
-        data: brands.map((node) => node.label),
-        axisLabel: { fontSize: 11, color: "#334155" },
-        axisTick: { show: false },
-        axisLine: { lineStyle: { color: "rgba(15,23,42,0.14)" } },
-      },
-      visualMap: {
-        show: false,
-        min: 0,
-        max,
-        orient: "horizontal",
-        left: "center",
-        bottom: 12,
-        itemWidth: 180,
-        itemHeight: 10,
-        text: ["High", "Low"],
-        inRange: {
-          color: ["#ecfeff", "#67e8f9", "#06b6d4", "#155e75"],
-        },
-      },
-      series: [
-        {
-          type: "heatmap",
-          data: points,
-          progressive: 0,
-          emphasis: {
-            itemStyle: {
-              borderColor: "#0f172a",
-              borderWidth: 1,
-            },
-          },
-        },
-      ],
-    };
-  }, [aggregated, brandIndex, brands, metricMode, touchpoints, tpIndex]);
+  const averages = cols.map((col) => {
+    const vals = rows.map((row) => row.values.get(col.id)).filter((v): v is number => typeof v === "number");
+    return vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
+  });
 
   return (
-    <div className="rounded-[2rem] border border-ink/10 bg-slate-50/60 p-3 sm:p-4" style={{ height }}>
-      <ReactECharts
-        option={option}
-        style={{ height: "100%", width: "100%" }}
-        opts={{ renderer: "canvas", useDirtyRect: false } as any}
-        onEvents={{
-          mouseover: (params: any) => {
-            if (params.dataType !== "series") return;
-            const [x, y] = params.data as [number, number, number];
-            const link = pointPayloadByKey.get(`${x}:${y}`) || null;
-            onHoverLink(link);
-            const brandId = link?.target || null;
-            onHoverNode(brandId ? nodeById.get(brandId) || null : null);
-          },
-          mouseout: () => {
-            onHoverLink(null);
-            onHoverNode(null);
-          },
-          click: (params: any) => {
-            if (params.dataType !== "series") {
-              onSelectNode(null);
-              return;
-            }
-            const [x, y] = params.data as [number, number, number];
-            const link = pointPayloadByKey.get(`${x}:${y}`) || null;
-            const brandId = link?.target || null;
-            const node = brandId ? nodeById.get(brandId) || null : null;
-            onSelectNode(node);
-          },
-          globalout: () => {
-            onHoverLink(null);
-            onHoverNode(null);
-          },
-        }}
-      />
-      <div className="mt-2 flex items-center justify-between text-[11px] text-slate">
-        <span>Matrix view: brands x touchpoints (current metric)</span>
-        <span>
-          {selectedNodeId || activeNodeId || activeLinkId ? "Selection synced" : "Click any cell to focus a brand"}
-        </span>
-      </div>
-    </div>
+    <NetworkFigure
+      label={t(`Gráfica 1 · ${METRIC_UNIT.es[metricMode]}`, `Chart 1 · ${METRIC_UNIT.en[metricMode]}`)}
+      title={t(`Matriz de ${noun}: ${entityLabel} y touchpoints`, `${noun[0].toUpperCase()}${noun.slice(1)} matrix: ${entityLabel} and touchpoints`)}
+      note={t(
+        `Filas: ${entityLabel}. Columnas: touchpoints ordenados por ${noun} total. Más oscuro, más ${noun}. Contorno negro: la relación más fuerte.${
+          table.rows.length > MAX_ROWS ? ` Se muestran las ${MAX_ROWS} filas con más ${noun} de ${table.rows.length}.` : ""
+        }`,
+        `Rows: ${entityLabel}. Columns: touchpoints sorted by total ${noun}. Darker means more ${noun}. Black outline: the strongest relationship.${
+          table.rows.length > MAX_ROWS ? ` Showing the ${MAX_ROWS} rows with the most ${noun} out of ${table.rows.length}.` : ""
+        }`
+      )}
+      actions={
+        <Segmented
+          label={t("Columnas", "Columns")}
+          value={colCount}
+          options={[
+            { value: 11, label: "Top 11" },
+            { value: 20, label: "Top 20" },
+            { value: 999, label: t("Todas", "All") },
+          ]}
+          onChange={setColCount}
+        />
+      }
+      legend={<SequentialLegend from={t("Menor", "Lower")} to={t("Mayor", "Higher")} />}
+      source={source}
+    >
+      {rows.length ? (
+        <div className="max-h-[720px] overflow-auto">
+          <table className="w-full min-w-[900px] border-collapse tabular-nums [table-layout:fixed]">
+            <thead className="sticky top-0 z-10 bg-white">
+              <tr className="border-b border-tinta">
+                <th scope="col" className="w-[190px] pb-2 text-left align-bottom">
+                  <span className="etiqueta">{entityLabel}</span>
+                </th>
+                {cols.map((col) => (
+                  <th key={col.id} scope="col" className="w-[84px] px-0.5 pb-2 text-center align-bottom text-xs font-semibold leading-tight">
+                    {col.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => {
+                const hl = isHighlighted(row, highlight);
+                return (
+                  <tr key={row.id}>
+                    <th
+                      scope="row"
+                      className={`truncate border-b border-[#F0F0EC] pr-2 text-left text-sm ${hl ? "font-semibold" : "font-normal"}`}
+                      title={row.label}
+                    >
+                      {row.label}
+                    </th>
+                    {cols.map((col) => {
+                      const v = row.values.get(col.id);
+                      if (v == null) {
+                        return (
+                          <td key={col.id} className="p-0.5">
+                            <div className="flex h-11 items-center justify-center text-sm text-borde">—</div>
+                          </td>
+                        );
+                      }
+                      const q = Math.max(0, Math.min(4, Math.floor((v / max) * 5 - 1e-9)));
+                      const isMax = `${row.id}::${col.id}` === maxKey;
+                      return (
+                        <td key={col.id} className="p-0.5" title={`${row.label} · ${col.label}: ${pct1(v)}%`}>
+                          <div
+                            className="flex h-11 items-center justify-center text-[15px]"
+                            style={{
+                              background: SEQ[q],
+                              color: q >= 3 ? "#FFFFFF" : "#1C2B21",
+                              fontWeight: isMax ? 700 : 500,
+                              outline: isMax ? "3px solid #222623" : "none",
+                              outlineOffset: -2,
+                            }}
+                          >
+                            {pct1(v)}
+                          </div>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+              <tr className="border-t border-tinta">
+                <th scope="row" className="pt-2.5 text-left">
+                  <span className="etiqueta">{t("Promedio", "Average")}</span>
+                </th>
+                {averages.map((v, i) => (
+                  <td key={cols[i].id} className="px-0.5 pt-2.5 text-center text-sm font-semibold">
+                    {v == null ? "—" : pct1(v)}
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="font-serif text-sm text-gris">{t("No hay conexiones con datos para esta selección.", "No connections with data for this selection.")}</p>
+      )}
+    </NetworkFigure>
   );
 }

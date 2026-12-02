@@ -1,87 +1,112 @@
 "use client";
 
+// Vista «Por sector» (lienzo «Network-Sector»): una tarjeta por entidad del nivel con sus touchpoints
+// principales, misma escala en todas. Verde: el touchpoint con más valor en cada tarjeta.
+
 import { useMemo, useState } from "react";
 
-import { buildAggregatedLinks, getMetricValue } from "./helpers";
-import type { DNViewCommonProps } from "./types";
+import NetworkFigure, { METRIC_NOUN, METRIC_UNIT, Segmented } from "./NetworkFigure";
+import { buildEntityTable, isHighlighted, pct1 } from "./entityTable";
+import { useLang } from "../../../lib/i18n";
 
-type SmallMultiplesViewProps = DNViewCommonProps;
+import type { DNLink, DNMetric, DNNode } from "./types";
+
+const MAX_CARDS = 24;
 
 export default function SmallMultiplesView({
   nodes,
   links,
   metricMode,
-  selectedNodeId,
-  height,
-  onHoverNode,
-  onSelectNode,
-}: SmallMultiplesViewProps) {
-  const [topLinksPerCard, setTopLinksPerCard] = useState(10);
-  const aggregated = useMemo(() => buildAggregatedLinks(links), [links]);
-  const nodeById = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
+  highlight,
+  entityLabel,
+  entitySingular,
+  source,
+}: {
+  nodes: DNNode[];
+  links: DNLink[];
+  metricMode: DNMetric;
+  highlight: string | null;
+  entityLabel: string;
+  entitySingular: string;
+  source: string;
+}) {
+  const { t, lang } = useLang();
+  const noun = METRIC_NOUN[lang][metricMode];
+  const [topN, setTopN] = useState(5);
+  const table = useMemo(() => buildEntityTable(nodes, links, metricMode), [links, metricMode, nodes]);
+  const tpLabel = useMemo(() => new Map(table.cols.map((c) => [c.id, c.label])), [table.cols]);
 
-  const brands = useMemo(
-    () => nodes.filter((node) => node.type === "brand").slice().sort((a, b) => b.size - a.size),
-    [nodes]
+  const cards = useMemo(
+    () =>
+      table.rows.slice(0, MAX_CARDS).map((row) => ({
+        row,
+        items: Array.from(row.values.entries())
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, topN)
+          .map(([id, v]) => ({ id, label: tpLabel.get(id) ?? id, v })),
+      })),
+    [table.rows, topN, tpLabel]
   );
-
-  const cards = useMemo(() => {
-    return brands.map((brand) => {
-      const related = aggregated
-        .filter((link) => link.type === "primary_tp_brand" && link.target === brand.id)
-        .slice()
-        .sort((a, b) => getMetricValue(b, metricMode) - getMetricValue(a, metricMode))
-        .slice(0, topLinksPerCard)
-        .map((link) => nodeById.get(link.source))
-        .filter((node): node is NonNullable<typeof node> => Boolean(node));
-      return { brand, related };
-    });
-  }, [aggregated, brands, metricMode, nodeById, topLinksPerCard]);
+  const max = Math.max(0.0001, ...cards.flatMap((c) => c.items.map((i) => i.v)));
 
   return (
-    <div className="space-y-3 rounded-[2rem] border border-ink/10 bg-slate-50/60 p-3 sm:p-4" style={{ height }}>
-      <div className="flex items-center justify-between gap-3 text-[11px] text-slate">
-        <span>Small multiples (one card per brand)</span>
-        <label className="flex items-center gap-2">
-          Top links/card
-          <input
-            type="range"
-            min={6}
-            max={14}
-            value={topLinksPerCard}
-            onChange={(event) => setTopLinksPerCard(Number(event.target.value))}
-          />
-          <span>{topLinksPerCard}</span>
-        </label>
-      </div>
-      <div className="grid h-[calc(100%-2.2rem)] grid-cols-1 gap-3 overflow-auto pr-1 md:grid-cols-2 xl:grid-cols-3">
-        {cards.map(({ brand, related }) => {
-          const isActive = selectedNodeId === brand.id;
-          return (
-            <button
-              key={brand.id}
-              type="button"
-              className={`rounded-2xl border bg-white/90 p-3 text-left transition-colors ${
-                isActive ? "border-emerald-500/40" : "border-ink/10 hover:border-ink/20"
-              }`}
-              onMouseEnter={() => onHoverNode(brand)}
-              onMouseLeave={() => onHoverNode(null)}
-              onClick={() => onSelectNode(brand)}
-            >
-              <p className="truncate text-sm font-semibold text-ink">{brand.label}</p>
-              <p className="mt-1 text-[11px] text-slate">Top touchpoints ({related.length})</p>
-              <div className="mt-2 space-y-1">
-                {related.map((tp) => (
-                  <div key={tp.id} className="truncate rounded-lg border border-ink/10 px-2 py-1 text-[11px] text-slate">
-                    {tp.label}
+    <NetworkFigure
+      label={t(`Gráfica 1 · ${METRIC_UNIT.es[metricMode]}`, `Chart 1 · ${METRIC_UNIT.en[metricMode]}`)}
+      title={t(`Touchpoints principales por ${entitySingular}`, `Top touchpoints by ${entitySingular}`)}
+      note={t(
+        `Una tarjeta por ${entitySingular}, misma escala en todas. Verde: el touchpoint con más ${noun} en cada tarjeta.${
+          table.rows.length > MAX_CARDS ? ` Se muestran las ${MAX_CARDS} con más ${noun} de ${table.rows.length}.` : ""
+        }`,
+        `One card per ${entitySingular}, same scale in all. Green: the touchpoint with the most ${noun} in each card.${
+          table.rows.length > MAX_CARDS ? ` Showing the ${MAX_CARDS} with the most ${noun} out of ${table.rows.length}.` : ""
+        }`
+      )}
+      actions={
+        <Segmented
+          label={t("Mostrar", "Show")}
+          value={topN}
+          options={[
+            { value: 5, label: "Top 5" },
+            { value: 10, label: "Top 10" },
+          ]}
+          onChange={setTopN}
+        />
+      }
+      source={source}
+    >
+      {cards.length ? (
+        <div className="grid grid-cols-1 gap-3 min-[560px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {cards.map(({ row, items }) => {
+            const hl = isHighlighted(row, highlight);
+            return (
+              <div
+                key={row.id}
+                className={`flex flex-col gap-2 border border-filete px-3.5 pb-3 pt-3.5 ${hl ? "border-t-2 border-t-marca bg-niebla" : "border-t-tinta"}`}
+              >
+                <span className="truncate text-[15px] font-semibold" title={row.label}>
+                  {row.label}
+                </span>
+                {items.map((item, i) => (
+                  <div key={item.id} className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-2">
+                    <span className={`truncate text-xs ${i === 0 ? "font-bold" : "font-medium"}`} title={item.label}>
+                      {item.label}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <div
+                        className="h-3"
+                        style={{ width: `${(item.v / max) * 78}%`, background: i === 0 ? "#2E7D55" : "#C8C8C2" }}
+                      />
+                      <span className="text-xs font-semibold tabular-nums">{pct1(item.v)}</span>
+                    </div>
                   </div>
                 ))}
-                {!related.length && <p className="text-[11px] text-slate">No links in current scope.</p>}
               </div>
-            </button>
-          );
-        })}
-      </div>
-    </div>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="font-serif text-sm text-gris">{t("No hay conexiones con datos para esta selección.", "No connections with data for this selection.")}</p>
+      )}
+    </NetworkFigure>
   );
 }

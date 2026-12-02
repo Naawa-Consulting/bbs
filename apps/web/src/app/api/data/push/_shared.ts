@@ -13,6 +13,9 @@ export type PushSummary = {
   taxonomy_rows: number;
   taxonomy_market_rows: number;
   demographic_rows: number;
+  respondent_rows?: number;
+  respondent_fact_rows?: number;
+  respondent_failures?: Array<{ study_id: string; error: string }>;
 };
 
 export type JourneyRow = {
@@ -492,7 +495,8 @@ export async function finalizePush(
   studiesResult: unknown,
   taxonomyResult: unknown,
   demographicsResult: unknown,
-  pushedBy?: string | null
+  pushedBy?: string | null,
+  respondentsResult?: unknown
 ): Promise<{ ok: boolean; job_id: string; summary?: PushSummary; detail?: string }> {
   try {
     const summary = await computePushSummary(
@@ -503,6 +507,43 @@ export async function finalizePush(
       taxonomyResult,
       demographicsResult
     );
+
+    // Reportado, no calculado aquí: FastAPI escribe las tablas de nivel respondiente
+    // directo a Postgres (no caben en el callback) y solo manda el recuento, para que
+    // quede en el historial de publicaciones junto al resto del resumen.
+    const respondents = (respondentsResult || {}) as {
+      loaded?: Array<{ respondents?: number; facts?: number }>;
+      failed?: Array<{ study_id: string; error: string }>;
+    };
+    const loaded = Array.isArray(respondents.loaded) ? respondents.loaded : [];
+    summary.respondent_rows = loaded.reduce((total, row) => total + (row.respondents || 0), 0);
+    summary.respondent_fact_rows = loaded.reduce((total, row) => total + (row.facts || 0), 0);
+    if (Array.isArray(respondents.failed) && respondents.failed.length > 0) {
+      summary.respondent_failures = respondents.failed;
+    }
+
+    // computePushSummary acaba de reescribir touchpoint_metrics sin consideración ni compra por
+    // touchpoint: se derivan de respondent_facts (ya cargado por FastAPI). Si falla, el Push sigue
+    // siendo válido; solo quedan vacías esas dos métricas en Network. Ver supabase/sql/038.
+    if (studyIds.length) {
+      const refresh = await supabaseAdminPostgrest("rpc/bbs_refresh_touchpoint_conditional", {
+        method: "POST",
+        body: { p_study_ids: studyIds },
+      }).catch((error: unknown) => ({ response: null, data: error instanceof Error ? error.message : String(error) }));
+      if (!refresh.response?.ok) {
+        await supabaseAdminPostgrest("ingestion_job_logs", {
+          method: "POST",
+          body: [
+            {
+              job_id: jobId,
+              level: "warn",
+              message: "No se pudieron calcular consideración y compra por touchpoint.",
+              context: { detail: refresh.data },
+            },
+          ],
+        }).catch(() => undefined);
+      }
+    }
 
     await supabaseAdminPostgrest("ingestion_jobs?id=eq." + jobId, {
       method: "PATCH",
