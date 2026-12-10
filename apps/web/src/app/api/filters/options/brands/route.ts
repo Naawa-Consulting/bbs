@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleWithDataSource } from "../../../_lib/backend";
-import { getScopeContext, parseStudyIdsInput, scopeStudyIds } from "../../../_lib/access-scope";
+import { type ScopeContext, parseStudyIdsInput, scopeStudyIds } from "../../../_lib/access-scope";
 import { resolveMarketLens } from "../../../_lib/market-lens";
 import { applyMarketFilterToStudyIds } from "../../../_lib/market-filter-scope";
+import { withBrandPrivacy } from "../../../_lib/brand-privacy";
 
 export const dynamic = "force-dynamic";
 
@@ -48,8 +49,7 @@ function matchesMarketSelection(row: BrandOptionRow, selection: MarketSelection)
   return true;
 }
 
-export async function POST(request: NextRequest) {
-  const scopeContext = await getScopeContext(request);
+async function handlePOST(request: NextRequest, scopeContext: ScopeContext) {
   // Sin permiso de marcas no se exponen ni los nombres (B-022).
   if (!scopeContext.authz.can_toggle_brands) {
     return NextResponse.json({ items: [], brands: [] });
@@ -123,4 +123,9 @@ export async function POST(request: NextRequest) {
   ).sort((a, b) => a.localeCompare(b));
 
   return NextResponse.json({ brands, items: [] });
+}
+
+// Alias de estudio y privacidad de marcas (B-022/B-023).
+export function POST(request: NextRequest) {
+  return withBrandPrivacy(request, handlePOST);
 }

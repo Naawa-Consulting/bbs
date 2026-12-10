@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDataSource, handleWithDataSource } from "../../../_lib/backend";
 import { supabaseAdminPostgrest } from "../../../_lib/supabase-admin";
-import { getScopeContext } from "../../../_lib/access-scope";
+import { type ScopeContext } from "../../../_lib/access-scope";
 import { resolveMarketLens } from "../../../_lib/market-lens";
+import { withBrandPrivacy } from "../../../_lib/brand-privacy";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: NextRequest) {
-  const scopeContext = await getScopeContext(request);
+async function handleGET(request: NextRequest, scopeContext: ScopeContext) {
 
   if (getDataSource() === "supabase") {
     let { response, data } = await supabaseAdminPostgrest(
@@ -82,4 +82,9 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     items: items.filter((item: { study_id?: string }) => allowed.has(String(item?.study_id || ""))),
   });
+}
+
+// Alias de estudio y privacidad de marcas (B-022/B-023).
+export function GET(request: NextRequest) {
+  return withBrandPrivacy(request, handleGET);
 }

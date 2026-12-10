@@ -61,7 +61,8 @@ Todo el frontend pasa por aquí; nunca se llama a FastAPI o Supabase directo des
 | `_lib/backend.ts` | `getDataSource()` (`legacy`\|`supabase`), `forwardLegacy`, `callSupabaseRpc`, `handleWithDataSource`. |
 | `_lib/authz.ts` | `getRequestAuthz` — resuelve rol/permisos/scopes del usuario; `isMutatingDataPath`. |
 | `_lib/access-scope.ts` | `getScopeContext`/`scopeStudyIds` — intersecta `study_id`s permitidos para rol `viewer`. |
-| `_lib/brand-privacy.ts` | `withBrandPrivacy` — sin permiso de marcas, agrega Journey/Touchpoints por estudio y categoría y colapsa Tendencias por marca a la categoría (B-022). |
+| `_lib/brand-privacy.ts` | `withBrandPrivacy` — envuelve las rutas de analítica, Network y filtros: sin permiso de marcas agrega Journey/Touchpoints por estudio y categoría, colapsa Tendencias por marca a la categoría y sustituye IDs de estudio por alias (B-022/B-023). |
+| `_lib/study-alias.ts` | Alias opacos de estudio (`st_<hmac>`): `studyAlias`, traducción alias → ID real y reemplazo profundo en respuestas (B-023). |
 | `_lib/market-lens.ts` | Deriva/resuelve el "market lens" (sector/subsector/categoría normalizados) de una request. |
 | `_lib/market-filter-scope.ts` | Aplica el market lens como filtro de `study_id`s contra el catálogo. |
 | `_lib/demographics.ts` | `expandNseInQuery`/`expandNseInPayload` — expande grupos NSE (AB/C/DE) a valores crudos. |

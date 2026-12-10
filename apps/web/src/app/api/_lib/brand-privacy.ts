@@ -6,6 +6,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { type ScopeContext, getScopeContext } from "./access-scope";
+import { aliasStudyIdsDeep, dealiasStudyIds, loadStudyAliasMap } from "./study-alias";
 
 type Row = Record<string, unknown>;
 
@@ -270,51 +271,84 @@ export function collapseTrackingBrands(payload: unknown, categoryLabel: string |
 }
 
 type RouteHandler = (request: NextRequest, scopeContext: ScopeContext) => Promise<Response>;
+type Transform = (payload: Row, limit: BrandPrivacyLimit, input: { query: URLSearchParams; body: Row }) => unknown;
+
+const STUDY_INPUT_KEYS = ["studies", "study_ids"] as const;
 
 /**
- * Envuelve un handler de analítica: con permiso de marcas no cambia nada; sin permiso, pide todas las
- * filas al backend (el top10/top25 se aplica después, sobre grupos) y transforma la respuesta.
+ * Envuelve un handler de la API: con permiso de marcas la respuesta no cambia; sin permiso, pide todas las
+ * filas al backend (el top10/top25 se aplica después, sobre grupos), transforma la respuesta y sustituye los
+ * IDs de estudio por alias opacos (B-023). Los alias que llegan en `studies`/`study_ids` (URL o cuerpo) se
+ * traducen al ID real antes del handler, también para quien tiene permiso (URLs compartidas).
  */
 export async function withBrandPrivacy(
   request: NextRequest,
   handler: RouteHandler,
-  transform: (payload: Row, limit: BrandPrivacyLimit, input: { query: URLSearchParams; body: Row }) => unknown,
+  transform: Transform = (payload) => payload,
   options: { forceAllRows?: boolean; defaultSortBy?: string } = {}
 ): Promise<Response> {
   const scopeContext = await getScopeContext(request);
-  if (scopeContext.authz.can_toggle_brands) return handler(request, scopeContext);
-
+  const privileged = scopeContext.authz.can_toggle_brands;
   const params = request.nextUrl.searchParams;
+
+  // El cuerpo se lee una vez aquí (la transformación y los alias lo necesitan) y se reenvía al handler.
+  const hasBody = request.method !== "GET" && request.method !== "HEAD";
+  const bodyText = hasBody ? await request.text() : undefined;
+  let body: Row = {};
+  let bodyIsObject = false;
+  try {
+    const parsed = bodyText ? JSON.parse(bodyText) : {};
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      body = parsed as Row;
+      bodyIsObject = Boolean(bodyText);
+    }
+  } catch {
+    body = {};
+  }
+
+  const inputHasAlias =
+    STUDY_INPUT_KEYS.some((key) => (params.get(key) || "").includes("st_")) ||
+    STUDY_INPUT_KEYS.some((key) => JSON.stringify(body[key] ?? "").includes("st_"));
+  if (privileged && !inputHasAlias) {
+    return handler(
+      hasBody ? new NextRequest(request.url, { method: request.method, headers: request.headers, body: bodyText }) : request,
+      scopeContext
+    );
+  }
+
+  const aliasMap = await loadStudyAliasMap();
+  const url = new URL(request.url);
+  for (const key of STUDY_INPUT_KEYS) {
+    const value = url.searchParams.get(key);
+    if (value) url.searchParams.set(key, String(dealiasStudyIds(aliasMap, value)));
+  }
+  let upstreamBody = bodyText;
+  if (bodyIsObject) {
+    for (const key of STUDY_INPUT_KEYS) {
+      if (key in body) body[key] = dealiasStudyIds(aliasMap, body[key]);
+    }
+    upstreamBody = JSON.stringify(body);
+  }
+  if (!privileged && options.forceAllRows) url.searchParams.set("limit_mode", "all");
+  const headers = new Headers(request.headers);
+  headers.delete("content-length");
+  const upstream = new NextRequest(url, { method: request.method, headers, body: upstreamBody });
+
+  const response = await handler(upstream, scopeContext);
+  if (privileged || !response.ok) return response;
+
   const limit: BrandPrivacyLimit = {
     limitMode: params.get("limit_mode") || "all",
     sortBy: params.get("sort_by") || options.defaultSortBy || "",
     sortDir: params.get("sort_dir") === "asc" ? "asc" : "desc",
   };
-  // El cuerpo se lee una vez aquí (la transformación lo necesita) y se reenvía al handler.
-  const hasBody = request.method !== "GET" && request.method !== "HEAD";
-  const bodyText = hasBody ? await request.text() : undefined;
-  let body: Row = {};
-  try {
-    const parsed = bodyText ? JSON.parse(bodyText) : {};
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) body = parsed as Row;
-  } catch {
-    body = {};
-  }
-  const url = new URL(request.url);
-  if (options.forceAllRows) url.searchParams.set("limit_mode", "all");
-  const upstream = new NextRequest(url, { method: request.method, headers: request.headers, body: bodyText });
-
-  const response = await handler(upstream, scopeContext);
-  if (!response.ok) return response;
   const payload = await response.json().catch(() => null);
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     // Forma inesperada: no se puede garantizar que no haya marcas, así que no se devuelve.
-    return NextResponse.json({ detail: "Unexpected analytics payload." }, { status: 502 });
+    return NextResponse.json({ detail: "Unexpected API payload." }, { status: 502 });
   }
   const transformed = transform(payload as Row, limit, { query: params, body }) as Row;
   const meta = (transformed.meta && typeof transformed.meta === "object" ? transformed.meta : {}) as Row;
-  return NextResponse.json(
-    { ...transformed, meta: { ...meta, brand_detail: "aggregated" } },
-    { status: response.status }
-  );
+  const aliased = aliasStudyIdsDeep({ ...transformed, meta: { ...meta, brand_detail: "aggregated" } }, aliasMap);
+  return NextResponse.json(aliased, { status: response.status });
 }

@@ -62,15 +62,6 @@ _(vacío — mover aquí lo que se esté trabajando)_
 - **Por qué importa:** sin la variable, el pie no muestra «Datos actualizados».
 - **Hecho cuando:** la variable existe en Vercel y su actualización forma parte del proceso de carga.
 
-### [B-023] Los IDs de estudio llevan el nombre de la marca
-- **Tipo:** bug (seguridad)
-- **Origen:** cierre de B-022 · 2026-12-10
-- **Por qué importa:** los `study_id` (p. ej. `20220803_waldos_ddbb_w02`) nombran a la marca que encargó el
-  estudio y viajan en las filas agregadas de Journey/Touchpoints y en el catálogo de estudios (selector de
-  estudios, `/data`), así que quien no tiene permiso de marcas puede inferirlas.
-- **Hecho cuando:** sin permiso de marcas, ni las respuestas de analítica ni el catálogo exponen
-  identificadores que nombren marcas (p. ej. alias opacos por estudio).
-
 ## Ideas
 
 ### [B-006] Optimizar Tendencias con filtros

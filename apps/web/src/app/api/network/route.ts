@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { callSupabaseRpc, getDataSource, handleWithDataSource } from "../_lib/backend";
-import { getScopeContext, scopeStudyIdsCsv } from "../_lib/access-scope";
+import { type ScopeContext, scopeStudyIdsCsv } from "../_lib/access-scope";
 import { resolveMarketLens } from "../_lib/market-lens";
 import { applyMarketFilterToStudyIds } from "../_lib/market-filter-scope";
 import { expandNseInQuery } from "../_lib/demographics";
+import { withBrandPrivacy } from "../_lib/brand-privacy";
 
 export const dynamic = "force-dynamic";
 
@@ -362,8 +363,7 @@ function matchesSelection(
   return true;
 }
 
-export async function GET(request: NextRequest) {
-  const scopeContext = await getScopeContext(request);
+async function handleGET(request: NextRequest, scopeContext: ScopeContext) {
   if (scopeContext.allowedStudyIds && scopeContext.allowedStudyIds.length === 0) {
     return NextResponse.json({
       ok: true,
@@ -491,4 +491,9 @@ export async function GET(request: NextRequest) {
   });
 
   return respond(filteredNodes, filteredLinks);
+}
+
+// Alias de estudio y privacidad de marcas (B-022/B-023).
+export function GET(request: NextRequest) {
+  return withBrandPrivacy(request, handleGET);
 }
