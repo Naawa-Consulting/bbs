@@ -2,7 +2,7 @@
 
 Mapa completo de carpetas y archivos del proyecto. Se actualiza en automático — ver protocolo en [CLAUDE.md](CLAUDE.md).
 
-**Última actualización:** 2026-09-02
+**Última actualización:** 2026-12-10
 
 **Excluidos de este índice:** `node_modules/`, `.next/`, `.venv/`, `__pycache__/`, `.pytest_cache/`,
 `*.pyc`, `apps/web/tsconfig.tsbuildinfo`, archivos `.env*`. La carpeta **`data/`** completa está
@@ -19,6 +19,7 @@ estructura.
 | [CLAUDE.md](CLAUDE.md) | Instrucciones para Claude Code: comandos, arquitectura, protocolo de este sistema. |
 | [INDEX.md](INDEX.md) | Este archivo. |
 | [BITACORA.md](BITACORA.md) | Registro cronológico de trabajo. |
+| [BACKLOG.md](BACKLOG.md) | Pendientes, ideas, peticiones y bugs conocidos, con IDs `B-NNN` (Ahora / Siguiente / Ideas / Hecho). |
 | [LICENSE](LICENSE) | Licencia del repositorio. |
 | [.editorconfig](.editorconfig) | Reglas de formato de editor (indentación, EOL). |
 | [.gitattributes](.gitattributes) | Normalización de line endings en git. |

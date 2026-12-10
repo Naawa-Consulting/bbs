@@ -10,10 +10,11 @@ Plus Admin tools for data ingestion, validation, taxonomy, and rules.
 ## Estado actual
 _Última actualización: 2026-12-02_
 
-- **Rediseño visual con la marca naawa en curso.** El diseño está en el lienzo «BBS ·
-  rediseño naawa» (claude.ai/artifact/PumKYZnF7AiScaAhyZS77p). Ya implementados en `apps/web`: tokens,
-  fuentes, header, Scope Bar, pie de página, **Journey**, **Network**, **Tendencias** y **Agente**. Todo
-  commiteado en la rama `rediseno-naawa` (5 commits sobre `master`, sin push). Detalle y pendientes en BITACORA.md, entrada 2026-12-02.
+- **Rediseño naawa en producción (2026-12-02).** Journey, Network, Tendencias, Agente, Datos y Admin con
+  el sistema de marca naawa, plataforma bilingüe (inglés por defecto) y consideración/compra por
+  touchpoint. Fusionado a `master` en el PR #1 (`dd89efd`) y desplegado en Vercel
+  (benchmarking-app.vercel.app). Diseño de referencia: lienzo «BBS · rediseño naawa»
+  (claude.ai/artifact/PumKYZnF7AiScaAhyZS77p). Pendientes en BACKLOG.md.
 
 - **v2 Fase 0 is done: diagnostic (BITACORA 2026-09-01 cont. 9) + all three P0 items shipped
   (BITACORA 2026-09-02).** The framing that drove it: production runs in `supabase` mode, so the
@@ -41,9 +42,7 @@ _Última actualización: 2026-12-02_
   es/en response-language enforcement, and access control (`BBS_AGENT_OWNER_ONLY`).
 - In progress, not yet committed: trimming/compacting the row payloads sent to the Agent's LLM calls
   and making row/token limits configurable via env vars, to control cost/latency.
-- The optimization backlog further down this document is the current known-gaps list. Its "Done"
-  section records the 2026-09-02 P0 work; the pre-2026-09-01 P0 #1/#3 targeted `analytics.py`, which
-  production does not execute, and stay deferred.
+- Pending work, ideas and known bugs: [BACKLOG.md](BACKLOG.md).
 - See [BITACORA.md](BITACORA.md) for the chronological work log and [INDEX.md](INDEX.md) for a
   file-by-file map of the repo.
 
@@ -246,54 +245,11 @@ Example:
   this is the most likely cause of the "transient Render 500s that go away on retry" seen during the
   LMB waves. Confirmed 2026-09-02.
 
-## Next Steps (Optimization Backlog)
+## Next Steps (Backlog)
 
-_Reprioritized 2026-09-01 after the v2 Fase 0 diagnostic, then updated 2026-09-02 as the P0 items
-shipped (see BITACORA.md). The pre-2026-09-01 P0 #1 and #3 targeted `analytics.py`, which production
-does not run in `supabase` mode — they are deferred, not done._
-
-### Done (2026-09-02)
-- ~~Reduce ScopeBar brand option cost~~ — `bbs_brand_options` RPC (`supabase/sql/029`) +
-  `GET /filters/options/brands` (legacy) + `POST /api/filters/options/brands` (gateway). 4.41 MB → 3.3 kB
-  unscoped. It also fixed a real bug: the old touchpoints-then-journey fallback hid the 80 brands that
-  exist only in `journey_metrics` whenever touchpoints returned anything.
-- ~~Make `bbs_journey_table_multi` honor `response_mode`~~ — `supabase/sql/030`, parity verified 7/7 by
-  hashing the row-set each mode actually consumes.
-- ~~Retire `warehouse/mapping/question_map_v0.csv`~~ — 4 read-modify-write callers, the `marts.py`
-  fallback, `GET /mapping` and `POST /mapping/save` all removed; curated marts verified byte-for-byte
-  equivalent in content after a forced rebuild.
-
-### P0 (needs a product decision first)
-1. Close the demographic-filter gap by adding a demographic dimension to the marts (decided approach).
-   **Blocked on defining which demographic cuts the business actually uses** — that choice drives the
-   mart size and the Push redesign.
-2. Rework the Agent's data access — it calls the same `limit_mode=all` endpoints and picks the 45 rows
-   the LLM sees by string-matching brand names in JS, not by querying.
-3. Handle Storage's HTTP 429 in `analytics.py` (see Known Constraints) — today it surfaces as a 500.
-
-### Deferred (legacy-only, revisit only if production returns to `legacy`)
-- Shared per-study aggregation service in `analytics.py`.
-- One-pass per-study temporal aggregation for tracking (journey + touchpoints).
-- Memoization in front of `SupabaseStorage.read_bytes` (no cache today;
-  `respondents.parquet` is downloaded twice per `_respondent_filter_cte` call).
-
-### P1 (Reliability + Latency)
-4. Cache key normalization + shared cache module
-   - Centralize TTL cache utilities and metric metadata.
-5. Backend query observability
-   - Standardize `meta` timings: collect/query/aggregate/total + rows scanned.
-6. Partial response streaming/progressive API payloads
-   - Return benchmark/core data early, detail blocks later (especially for Tracking).
-
-### P2 (UX + Maintainability)
-7. Add non-interactive lint setup in web
-   - Ensure `npm run lint` works without first-time interactive prompt.
-8. Add regression tests for filter semantics
-   - Demo OR/AND behavior
-   - Years multi-select behavior
-   - Brand enable/disable shared mode across Journey/Network
-9. Move heavy client transforms to memoized selectors/modules
-   - Keep render-only interactions (hover, focus, legend toggles) free of model recomputation.
+The backlog (pending work, ideas, requests and known bugs) lives in [BACKLOG.md](BACKLOG.md). The
+former optimization backlog that was here was moved there on 2026-12-10 (items `B-006`, `B-007`,
+`B-017`–`B-019`).
 
 ## Local Data Notes
 - DuckDB reads/writes parquet under `data/warehouse`.
