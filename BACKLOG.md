@@ -12,7 +12,7 @@ protocolo en [CLAUDE.md](CLAUDE.md).
 - **Cada elemento lleva un ID** (`B-001`, consecutivo, nunca se reutiliza). Úsalo en commits, en la
   bitácora y al pedirle algo a Claude («trabaja B-007»).
 - **Ahora** tiene como máximo 3–5 elementos. **Siguiente** está priorizado de arriba hacia abajo.
-- Al terminar algo, se mueve a **Hecho** con la fecha (y su entrada en la bitácora tiene el detalle).
+- Al terminar algo, **se borra del backlog**. Lo hecho queda registrado en la bitácora, citando su ID.
 - **Tipo:** `bug` · `mejora` · `idea` · `petición` (de cliente o usuario) · `deuda` (técnica) · `decisión`
   (bloqueado hasta que alguien decida).
 
@@ -42,14 +42,6 @@ _(vacío — mover aquí lo que se esté trabajando)_
   `bbs_network` con datos por respondente (`supabase/sql/037`); `touchpoints/table_multi` responde en ~1 s.
 - **Hecho cuando:** `/network` con un filtro demográfico y 2019–2026 responde bajo el timeout en producción.
 
-### [B-002] Network por nivel envía el detalle por marca al navegador
-- **Tipo:** bug (seguridad)
-- **Origen:** cierre de sesión del rediseño · 2026-12-02
-- **Por qué importa:** en modo por nivel, `/network` sigue mandando el detalle por marca aunque el usuario
-  no tenga permiso de marcas. Se propuso una sesión aparte; **verificar si ya se resolvió**.
-- **Hecho cuando:** la agregación por nivel se hace en el servidor según el permiso de marcas y la
-  respuesta no contiene nombres de marca para quien no tiene ese permiso.
-
 ### [B-003] Aviso de muestra chica (Fase 4)
 - **Tipo:** mejora
 - **Origen:** v2 Fase 0 · 2026-09-02
@@ -69,6 +61,15 @@ _(vacío — mover aquí lo que se esté trabajando)_
 - **Origen:** pie de página del rediseño · 2026-11-27
 - **Por qué importa:** sin la variable, el pie no muestra «Datos actualizados».
 - **Hecho cuando:** la variable existe en Vercel y su actualización forma parte del proceso de carga.
+
+### [B-022] Journey, Touchpoints y Tendencias no aplican el permiso de marcas
+- **Tipo:** bug (seguridad)
+- **Origen:** cierre de B-002 · 2026-12-10
+- **Por qué importa:** las rutas `api/analytics/journey/table_multi`, `touchpoints/table_multi` y
+  `tracking/series` no consultan `can_toggle_brands`; quien no tiene permiso de marcas recibe filas con
+  nombre de marca aunque la UI las oculte. Mismo patrón que B-002 en Network.
+- **Hecho cuando:** sin permiso de marcas, ninguna de las tres respuestas contiene nombres de marca y las
+  vistas por nivel siguen funcionando.
 
 ## Ideas
 
@@ -92,7 +93,9 @@ _(vacío — mover aquí lo que se esté trabajando)_
 ### [B-010] Borrar componentes sin uso
 - **Tipo:** deuda · **Origen:** rediseño · 2026-11-27
 - `HeroSankey.tsx`, `JourneyKpiStrip.tsx`, `FocusBar.tsx`, `TimeScrubber.tsx` (Journey) y
-  `app/admin/components/DataOpsPanel.tsx` (copia sin uso). Confirmar que nadie los importa.
+  `app/admin/components/DataOpsPanel.tsx` (copia sin uso). Revisado 2026-12-10: nadie los importa
+  (solo `HeroSankey` → `JourneyKpiStrip` entre sí; la copia en uso es `app/data/components/DataOpsPanel.tsx`).
+  Listo para borrar.
 
 ### [B-011] Favicon y monograma BBS en SVG
 - **Tipo:** mejora · **Origen:** fase 1 del rediseño · 2026-11-27
@@ -137,9 +140,22 @@ _(vacío — mover aquí lo que se esté trabajando)_
 - Servicio de agregación por estudio compartido en `analytics.py`, agregación temporal en una pasada y
   memoización de `SupabaseStorage.read_bytes`. **Retomar solo si producción vuelve a `legacy`.**
 
-## Hecho
+### [B-020] Mejorar la experiencia del centro de administración de usuarios
+- **Tipo:** petición
+- **Origen:** usuario · 2026-12-10
+- **Por qué importa:** administrar usuarios, roles y alcances (sector / subsector / categoría) debe ser
+  fácil y claro para quien opera la plataforma. Hoy vive en `/admin`
+  (`api/admin/users/*`, `api/admin/users/[userId]/access`).
+- **Hecho cuando:** por definir — revisar el flujo actual con el usuario y acordar qué cambia.
 
-- 2026-12-02 — Rediseño naawa, plataforma bilingüe e inglés por defecto, en producción (PR #1).
-- 2026-09-02 — Filtros demográficos en las cuatro RPC de analytics (`supabase/sql/031`–`037`).
-- 2026-09-02 — Opciones de marca ligeras (`bbs_brand_options`), `response_mode` en
-  `bbs_journey_table_multi` y retiro de `question_map_v0.csv`.
+### [B-021] Flujos de cuenta: invitación, contraseña y recuperación
+- **Tipo:** petición
+- **Origen:** usuario · 2026-12-10
+- **Por qué importa:** dar de alta y mantener cuentas sin intervención manual. Incluye: invitar usuarios
+  por correo, que el invitado genere su contraseña, cambio de contraseña desde la cuenta y recuperación.
+  Ya existen piezas: login con contraseña y recuperación por correo (`app/auth/page.tsx`), página para
+  fijar contraseña (`app/auth/reset`) y el callback acepta `invite` y `recovery`
+  (`app/auth/callback/route.ts`). Falta la invitación desde Admin, el cambio de contraseña con sesión
+  iniciada y revisar todo de extremo a extremo (correos de Supabase, bilingüe, estilo naawa).
+- **Hecho cuando:** un admin invita a alguien desde `/admin`; el invitado recibe el correo, fija su
+  contraseña y entra; cualquier usuario puede cambiar su contraseña y recuperarla si la olvida.

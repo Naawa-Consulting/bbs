@@ -204,6 +204,150 @@ async function fetchBrandContextSourcesFromTouchpoints(
   return byBrand;
 }
 
+const finiteOrNull = (value: unknown): number | null =>
+  typeof value === "number" && Number.isFinite(value) ? value : null;
+
+const labelOrUnassigned = (value: unknown): string =>
+  typeof value === "string" && value.trim() ? value.trim() : "Unassigned";
+
+/**
+ * Reemplaza los nodos de marca por un nodo por categoría (sector · subsector · categoría) y agrega
+ * sus enlaces con la misma ponderación que usa el cliente (`buildBenchmarkViewData`: peso = n_base,
+ * repartido entre las categorías de la marca), de modo que al reagregar por nivel en el navegador
+ * las cifras coinciden con las que se obtenían desde el detalle por marca.
+ */
+function aggregateBrandsToCategory(
+  nodes: NetworkNodeLike[],
+  links: Array<Record<string, unknown>>,
+  metric: string
+): { nodes: NetworkNodeLike[]; links: Array<Record<string, unknown>> } {
+  type Triple = { sector: string; subsector: string; category: string };
+  const brandTriples = new Map<string, Triple[]>();
+  const touchpoints = new Map<string, NetworkNodeLike>();
+  for (const node of nodes) {
+    const id = typeof node.id === "string" ? node.id : "";
+    if (!id) continue;
+    if (node.type !== "brand") {
+      touchpoints.set(id, node);
+      continue;
+    }
+    const triples = new Map<string, Triple>();
+    const sources = Array.isArray(node.context_sources) ? node.context_sources : [];
+    for (const source of sources) {
+      const triple = {
+        sector: labelOrUnassigned(source.sector),
+        subsector: labelOrUnassigned(source.subsector),
+        category: labelOrUnassigned(source.category),
+      };
+      triples.set(`${triple.sector}|${triple.subsector}|${triple.category}`, triple);
+    }
+    if (!triples.size) {
+      const triple = {
+        sector: labelOrUnassigned(node.sector),
+        subsector: labelOrUnassigned(node.subsector),
+        category: labelOrUnassigned(node.category),
+      };
+      triples.set(`${triple.sector}|${triple.subsector}|${triple.category}`, triple);
+    }
+    brandTriples.set(id, Array.from(triples.values()));
+  }
+
+  const awarenessOf = (brandId: string): number | null => {
+    const node = nodes.find((n) => n.id === brandId);
+    const meta = (node?.colorMeta || null) as Record<string, unknown> | null;
+    return finiteOrNull(meta?.kpi_awareness);
+  };
+  const awarenessCache = new Map<string, number | null>();
+
+  const groups = new Map<string, Triple & { id: string; aw: number; awW: number }>();
+  const pairs = new Map<
+    string,
+    { source: string; target: string; r: number; rW: number; c: number; cW: number; p: number; pW: number; baseN: number }
+  >();
+
+  for (const link of links) {
+    const source = typeof link.source === "string" ? link.source : "";
+    const target = typeof link.target === "string" ? link.target : "";
+    const triples = brandTriples.get(target);
+    if (!triples || !touchpoints.has(source)) continue;
+    const w = Math.max(1, finiteOrNull(link.n_base) ?? 0);
+    const recall = finiteOrNull(link.w_recall_raw);
+    const consideration = finiteOrNull(link.w_consideration_raw);
+    const purchase = finiteOrNull(link.w_purchase_raw);
+    if (!awarenessCache.has(target)) awarenessCache.set(target, awarenessOf(target));
+    const awareness = awarenessCache.get(target) ?? null;
+    const split = w / triples.length;
+
+    for (const triple of triples) {
+      const groupId = `level:${triple.sector}|${triple.subsector}|${triple.category}`;
+      const group = groups.get(groupId) || { ...triple, id: groupId, aw: 0, awW: 0 };
+      if (awareness !== null) {
+        group.aw += awareness * split;
+        group.awW += split;
+      }
+      groups.set(groupId, group);
+
+      const pairKey = `${source}||${groupId}`;
+      const pair = pairs.get(pairKey) || { source, target: groupId, r: 0, rW: 0, c: 0, cW: 0, p: 0, pW: 0, baseN: 0 };
+      pair.baseN += split;
+      if (recall !== null) {
+        pair.r += recall * split;
+        pair.rW += split;
+      }
+      if (consideration !== null) {
+        pair.c += consideration * split;
+        pair.cW += split;
+      }
+      if (purchase !== null) {
+        pair.p += purchase * split;
+        pair.pW += split;
+      }
+      pairs.set(pairKey, pair);
+    }
+  }
+
+  const usedTouchpoints = new Set(Array.from(pairs.values(), (pair) => pair.source));
+  const groupNodes: NetworkNodeLike[] = Array.from(groups.values()).map((group) => ({
+    id: group.id,
+    type: "brand",
+    label: group.category,
+    size: 18,
+    group: "brand",
+    sector: group.sector,
+    subsector: group.subsector,
+    category: group.category,
+    market_sector: group.sector,
+    market_subsector: group.subsector,
+    market_category: group.category,
+    context_sources: [{ sector: group.sector, subsector: group.subsector, category: group.category }],
+    colorMeta: {
+      aggregated: true,
+      benchmark_level: "category",
+      kpi_awareness: group.awW > 0 ? group.aw / group.awW : null,
+    },
+  }));
+  const tpNodes = Array.from(touchpoints.values()).filter((node) => usedTouchpoints.has(String(node.id)));
+
+  const aggregatedLinks = Array.from(pairs.values()).map((pair) => {
+    const recall = pair.rW > 0 ? pair.r / pair.rW : null;
+    const consideration = pair.cW > 0 ? pair.c / pair.cW : null;
+    const purchase = pair.pW > 0 ? pair.p / pair.pW : null;
+    const weight = metric === "consideration" ? consideration : metric === "purchase" ? purchase : recall;
+    return {
+      source: pair.source,
+      target: pair.target,
+      type: "primary_tp_brand",
+      weight: weight ?? 0,
+      w_recall_raw: recall,
+      w_consideration_raw: consideration,
+      w_purchase_raw: purchase,
+      n_base: pair.baseN,
+    };
+  });
+
+  return { nodes: [...groupNodes, ...tpNodes], links: aggregatedLinks };
+}
+
 function matchesSelection(
   node: NetworkNodeLike,
   selection: { sector: string | null; subsector: string | null; category: string | null }
@@ -294,8 +438,26 @@ export async function GET(request: NextRequest) {
         return remapNodeToMarketLens(enriched);
       })
     : root.nodes;
+  // Sin permiso de marcas, la respuesta sale agregada por categoría: el detalle por marca nunca llega
+  // al navegador (B-002). El cliente sigue agregando hacia subsector/sector como antes.
+  const respond = (nodes: unknown, links: unknown) => {
+    const body =
+      !scopeContext.authz.can_toggle_brands && Array.isArray(nodes) && Array.isArray(links)
+        ? {
+            ...root,
+            ...aggregateBrandsToCategory(
+              nodes as NetworkNodeLike[],
+              links as Array<Record<string, unknown>>,
+              typeof root.metric === "string" ? root.metric : "recall"
+            ),
+            meta: { ...((root.meta as Record<string, unknown>) || {}), brand_detail: "aggregated_by_category" },
+          }
+        : { ...root, nodes, links };
+    return NextResponse.json(body, { status: response.status });
+  };
+
   if (!Array.isArray(remappedNodes) || (!selection.sector && !selection.subsector && !selection.category)) {
-    return NextResponse.json({ ...root, nodes: remappedNodes }, { status: response.status });
+    return respond(remappedNodes, root.links);
   }
 
   const allowedNodeIds = new Set<string>();
@@ -328,5 +490,5 @@ export async function GET(request: NextRequest) {
     return filteredNodeIds.has(source) && filteredNodeIds.has(target);
   });
 
-  return NextResponse.json({ ...root, nodes: filteredNodes, links: filteredLinks }, { status: response.status });
+  return respond(filteredNodes, filteredLinks);
 }

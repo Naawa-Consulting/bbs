@@ -19,7 +19,7 @@ estructura.
 | [CLAUDE.md](CLAUDE.md) | Instrucciones para Claude Code: comandos, arquitectura, protocolo de este sistema. |
 | [INDEX.md](INDEX.md) | Este archivo. |
 | [BITACORA.md](BITACORA.md) | Registro cronológico de trabajo. |
-| [BACKLOG.md](BACKLOG.md) | Pendientes, ideas, peticiones y bugs conocidos, con IDs `B-NNN` (Ahora / Siguiente / Ideas / Hecho). |
+| [BACKLOG.md](BACKLOG.md) | Pendientes, ideas, peticiones y bugs conocidos, con IDs `B-NNN` (Ahora / Siguiente / Ideas; lo terminado se borra y queda en la bitácora). |
 | [LICENSE](LICENSE) | Licencia del repositorio. |
 | [.editorconfig](.editorconfig) | Reglas de formato de editor (indentación, EOL). |
 | [.gitattributes](.gitattributes) | Normalización de line endings en git. |
