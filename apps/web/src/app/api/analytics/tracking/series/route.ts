@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDataSource, handleWithDataSource } from "../../../_lib/backend";
-import { getScopeContext, parseStudyIdsInput, scopeStudyIds, scopeStudyIdsCsv } from "../../../_lib/access-scope";
+import { type ScopeContext, parseStudyIdsInput, scopeStudyIds, scopeStudyIdsCsv } from "../../../_lib/access-scope";
 import { resolveMarketLens } from "../../../_lib/market-lens";
 import { applyMarketFilterToStudyIds } from "../../../_lib/market-filter-scope";
 import { expandNseInPayload, expandNseInQuery } from "../../../_lib/demographics";
+import { collapseTrackingBrands, withBrandPrivacy } from "../../../_lib/brand-privacy";
 
 export const dynamic = "force-dynamic";
 
@@ -805,8 +806,7 @@ async function applySupabaseMarketFallback(
   return { query, payload };
 }
 
-export async function GET(request: NextRequest) {
-  const scopeContext = await getScopeContext(request);
+async function handleGET(request: NextRequest, scopeContext: ScopeContext) {
   if (request.nextUrl.searchParams.get("taxonomy_view") === "standard") {
     console.warn("[tracking/series] Ignoring legacy taxonomy_view=standard and forcing market.");
   }
@@ -899,8 +899,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json(filteredNormalized, { status: response.status });
 }
 
-export async function POST(request: NextRequest) {
-  const scopeContext = await getScopeContext(request);
+async function handlePOST(request: NextRequest, scopeContext: ScopeContext) {
   if (scopeContext.allowedStudyIds && scopeContext.allowedStudyIds.length === 0) {
     return NextResponse.json(emptyTrackingSeries());
   }
@@ -1017,5 +1016,23 @@ export async function POST(request: NextRequest) {
   return NextResponse.json(filteredNormalized, { status: response.status });
 }
 
+// Sin permiso de marcas no salen `brand_rows` y el desglose por marca se colapsa a la categoría (B-022).
+const collapseTrackingPayload = (
+  payload: Record<string, unknown>,
+  _limit: unknown,
+  input: { query: URLSearchParams; body: Record<string, unknown> }
+) => {
+  const series = toSeriesObject(payload) ?? (payload as TrackingPayload);
+  const category =
+    (typeof input.body.category === "string" && input.body.category.trim() ? input.body.category.trim() : null) ??
+    input.query.get("category");
+  return collapseTrackingBrands(series, category) as Record<string, unknown>;
+};
 
+export function GET(request: NextRequest) {
+  return withBrandPrivacy(request, handleGET, collapseTrackingPayload);
+}
 
+export function POST(request: NextRequest) {
+  return withBrandPrivacy(request, handlePOST, collapseTrackingPayload);
+}

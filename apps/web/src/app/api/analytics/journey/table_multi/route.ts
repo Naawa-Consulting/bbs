@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleWithDataSource } from "../../../_lib/backend";
-import { getScopeContext, parseStudyIdsInput, scopeStudyIds, scopeStudyIdsCsv } from "../../../_lib/access-scope";
+import { type ScopeContext, parseStudyIdsInput, scopeStudyIds, scopeStudyIdsCsv } from "../../../_lib/access-scope";
 import { resolveMarketLens } from "../../../_lib/market-lens";
 import { applyMarketFilterToStudyIds } from "../../../_lib/market-filter-scope";
 import { expandNseInPayload, expandNseInQuery } from "../../../_lib/demographics";
+import { type BrandPrivacyLimit, aggregateJourneyRows, withBrandPrivacy } from "../../../_lib/brand-privacy";
 
 export const dynamic = "force-dynamic";
 
@@ -163,8 +164,7 @@ function withStudyScope(
   };
 }
 
-export async function GET(request: NextRequest) {
-  const scopeContext = await getScopeContext(request);
+async function handleGET(request: NextRequest, scopeContext: ScopeContext) {
   if (request.nextUrl.searchParams.get("taxonomy_view") === "standard") {
     console.warn("[journey/table_multi] Ignoring legacy taxonomy_view=standard and forcing market.");
   }
@@ -225,8 +225,7 @@ export async function GET(request: NextRequest) {
   return respondWithTaxonomyNormalization(response, taxonomyView, selection);
 }
 
-export async function POST(request: NextRequest) {
-  const scopeContext = await getScopeContext(request);
+async function handlePOST(request: NextRequest, scopeContext: ScopeContext) {
   const rawPayload = expandNseInPayload((await request.json().catch(() => ({}))) as Record<string, unknown>);
   if (
     request.nextUrl.searchParams.get("taxonomy_view") === "standard" ||
@@ -297,4 +296,26 @@ export async function POST(request: NextRequest) {
     { method: "POST" }
   );
   return respondWithTaxonomyNormalization(response, taxonomyView, selection);
+}
+
+// Sin permiso de marcas, las filas se agregan por estudio y categoría antes de salir (B-022).
+const aggregateJourneyPayload = (payload: Record<string, unknown>, limit: BrandPrivacyLimit) => ({
+  ...payload,
+  rows: aggregateJourneyRows(payload.rows, limit),
+  selection_rows: aggregateJourneyRows(payload.selection_rows, limit),
+  global_rows: aggregateJourneyRows(payload.global_rows, limit),
+});
+
+export function GET(request: NextRequest) {
+  return withBrandPrivacy(request, handleGET, aggregateJourneyPayload, {
+    forceAllRows: true,
+    defaultSortBy: "brand_awareness",
+  });
+}
+
+export function POST(request: NextRequest) {
+  return withBrandPrivacy(request, handlePOST, aggregateJourneyPayload, {
+    forceAllRows: true,
+    defaultSortBy: "brand_awareness",
+  });
 }

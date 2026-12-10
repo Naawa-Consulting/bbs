@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleWithDataSource } from "../../../_lib/backend";
-import { getScopeContext, parseStudyIdsInput, scopeStudyIds, scopeStudyIdsCsv } from "../../../_lib/access-scope";
+import { type ScopeContext, parseStudyIdsInput, scopeStudyIds, scopeStudyIdsCsv } from "../../../_lib/access-scope";
 import { resolveMarketLens } from "../../../_lib/market-lens";
 import { applyMarketFilterToStudyIds } from "../../../_lib/market-filter-scope";
 import { expandNseInPayload, expandNseInQuery } from "../../../_lib/demographics";
+import { type BrandPrivacyLimit, aggregateTouchpointRows, withBrandPrivacy } from "../../../_lib/brand-privacy";
 
 export const dynamic = "force-dynamic";
 
@@ -114,8 +115,7 @@ async function respondWithTaxonomyNormalization(
   return NextResponse.json(filtered, { status: response.status });
 }
 
-export async function GET(request: NextRequest) {
-  const scopeContext = await getScopeContext(request);
+async function handleGET(request: NextRequest, scopeContext: ScopeContext) {
   if (request.nextUrl.searchParams.get("taxonomy_view") === "standard") {
     console.warn("[touchpoints/table_multi] Ignoring legacy taxonomy_view=standard and forcing market.");
   }
@@ -156,8 +156,7 @@ export async function GET(request: NextRequest) {
   return respondWithTaxonomyNormalization(response, taxonomyView, selection);
 }
 
-export async function POST(request: NextRequest) {
-  const scopeContext = await getScopeContext(request);
+async function handlePOST(request: NextRequest, scopeContext: ScopeContext) {
   const rawPayload = expandNseInPayload((await request.json().catch(() => ({}))) as Record<string, unknown>);
   if (
     request.nextUrl.searchParams.get("taxonomy_view") === "standard" ||
@@ -204,4 +203,24 @@ export async function POST(request: NextRequest) {
     { method: "POST" }
   );
   return respondWithTaxonomyNormalization(response, taxonomyView, selection);
+}
+
+// Sin permiso de marcas, las filas se agregan por estudio, categoría y touchpoint antes de salir (B-022).
+const aggregateTouchpointPayload = (payload: Record<string, unknown>, limit: BrandPrivacyLimit) => ({
+  ...payload,
+  rows: aggregateTouchpointRows(payload.rows, limit),
+});
+
+export function GET(request: NextRequest) {
+  return withBrandPrivacy(request, handleGET, aggregateTouchpointPayload, {
+    forceAllRows: true,
+    defaultSortBy: "recall",
+  });
+}
+
+export function POST(request: NextRequest) {
+  return withBrandPrivacy(request, handlePOST, aggregateTouchpointPayload, {
+    forceAllRows: true,
+    defaultSortBy: "recall",
+  });
 }

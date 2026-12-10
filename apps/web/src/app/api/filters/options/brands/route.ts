@@ -50,6 +50,10 @@ function matchesMarketSelection(row: BrandOptionRow, selection: MarketSelection)
 
 export async function POST(request: NextRequest) {
   const scopeContext = await getScopeContext(request);
+  // Sin permiso de marcas no se exponen ni los nombres (B-022).
+  if (!scopeContext.authz.can_toggle_brands) {
+    return NextResponse.json({ items: [], brands: [] });
+  }
   const rawPayload = ((await request.json().catch(() => ({}))) || {}) as Record<string, unknown>;
 
   const selection: MarketSelection = {

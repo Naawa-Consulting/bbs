@@ -9,7 +9,7 @@ type StudyCatalogRow = {
   market_category?: string | null;
 };
 
-type ScopeContext = {
+export type ScopeContext = {
   authz: Awaited<ReturnType<typeof getRequestAuthz>>;
   allowedStudyIds: string[] | null;
 };
