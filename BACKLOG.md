@@ -143,16 +143,13 @@ _(vacío — mover aquí lo que se esté trabajando)_
 - **Hecho cuando:** un admin invita a alguien desde `/admin`; el invitado recibe el correo, fija su
   contraseña y entra; cualquier usuario puede cambiar su contraseña y recuperarla si la olvida.
 
-### [B-024] La base se satura con varias consultas filtradas a la vez
-- **Tipo:** decisión · **Origen:** B-001 · 2026-12-11
-- Instancia **Micro** de Supabase (plan Pro): 1 GB, 2 núcleos ARM compartidos con ráfaga. Tras un día
-  de carga (recálculos y pruebas) la CPU rinde una fracción: una prueba de CPU tarda ~600 ms, la
-  primera consulta en cada conexión nueva ~1 s, y 6 `/network` filtradas a la vez fallan todas
-  (18–25 s) aun con conexiones ya abiertas; 4 a la vez pasaban en 5.5–6.6 s horas antes.
-  PostgREST mantiene sus conexiones (seguían vivas tras 7 min inactivas), así que no es el pool.
-- Opciones: subir el cómputo (Small ~$15/mes, Medium ~$60, Large ~$110 con CPU dedicada; Micro
-  está cubierto por el crédito de $10) y/o cachear respuestas en la ruta para no repetir consultas.
-- **Hecho cuando:** 6 `/network` filtradas simultáneas responden 200 en producción.
+### [B-026] Subir el cómputo de Supabase cuando haya clientes pagando
+- **Tipo:** decisión · **Origen:** usuario, revisión de B-024 · 2026-12-11
+- Decidido por ahora: no pagar más; la caché de respuestas (B-024) cubre las combinaciones repetidas.
+  La primera consulta de cada combinación sigue dependiendo de la instancia Micro (CPU compartida con
+  ráfaga): bajo carga o tras agotar la ráfaga puede volver a fallar. Opciones: Small ~$15/mes,
+  Medium ~$60, Large ~$110 (primera con CPU dedicada).
+- **Hecho cuando:** haya clientes pagando y se elija tamaño.
 
 ### [B-025] El recálculo del Push no cabe en el límite de 8 s de la API
 - **Tipo:** bug · **Origen:** revisión de B-024 · 2026-12-11
