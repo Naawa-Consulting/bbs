@@ -1,4 +1,5 @@
 import { supabaseAdminPostgrest } from "../../_lib/supabase-admin";
+import { invalidateBbsDataCache } from "../../_lib/backend";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -589,8 +590,11 @@ export async function finalizePush(
       ],
     });
 
+    // Los datos cambiaron: las respuestas cacheadas de análisis ya no valen (B-024).
+    invalidateBbsDataCache();
     return { ok: true, job_id: jobId, summary };
   } catch (error) {
+    invalidateBbsDataCache();
     const detail = error instanceof Error ? error.message : "Push failed.";
     await markJobFailed(jobId, detail, "Snapshot push failed.");
     return { ok: false, job_id: jobId, detail };

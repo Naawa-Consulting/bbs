@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidateTag, unstable_cache } from "next/cache";
 
 export type DataSource = "legacy" | "supabase";
 
@@ -68,7 +69,78 @@ export async function forwardLegacy(
   return NextResponse.json(data, { status: response.status });
 }
 
+/**
+ * Caché de respuestas de las RPC de solo lectura (B-024). La base (Supabase Micro, CPU compartida) se
+ * satura con varias consultas filtradas a la vez; con la caché, una combinación de filtros se calcula
+ * una vez y después sale de la caché de datos de Vercel (compartida entre instancias).
+ *
+ * - La clave es la función + el payload exacto. El payload ya trae los estudios permitidos y el modo de
+ *   marcas del usuario, y la privacidad de marcas se aplica después (withBrandPrivacy), así que la
+ *   respuesta cacheada no depende de quién la pidió.
+ * - Solo se cachean respuestas correctas; los errores siempre vuelven a la base.
+ * - Entradas de más de 2 MB no se guardan (límite de Vercel): esas consultas siguen yendo a la base.
+ * - Se invalida con invalidateBbsDataCache() al cambiar datos (Push, publicar versión, borrar estudio);
+ *   además vence sola a la hora (sirve la copia vencida mientras recalcula en segundo plano).
+ */
+export const BBS_DATA_CACHE_TAG = "bbs-data";
+const CACHE_SECONDS = 3600;
+const CACHEABLE_RPCS = new Set([
+  "bbs_network",
+  "bbs_network_brand_sources",
+  "bbs_journey_table_multi",
+  "bbs_touchpoints_table_multi",
+  "bbs_tracking_series",
+  "bbs_brand_options",
+  "bbs_filters_options_brands",
+  "bbs_filters_options_date",
+  "bbs_filters_options_demographics",
+  "bbs_filters_options_studies",
+  "bbs_filters_options_taxonomy",
+]);
+
+class RpcFailure extends Error {
+  constructor(
+    readonly status: number,
+    readonly data: unknown
+  ) {
+    super(`Supabase RPC failed (${status})`);
+  }
+}
+
+/** Borra todas las respuestas cacheadas de las RPC de análisis. Llamar después de cambiar datos. */
+export function invalidateBbsDataCache() {
+  try {
+    revalidateTag(BBS_DATA_CACHE_TAG);
+  } catch (error) {
+    console.warn("[bbs-cache] No se pudo invalidar la caché de datos.", error);
+  }
+}
+
 export async function callSupabaseRpc(functionName: string, payload: Record<string, unknown>) {
+  if (!CACHEABLE_RPCS.has(functionName) || process.env.BBS_DATA_CACHE === "off") {
+    return callSupabaseRpcUncached(functionName, payload);
+  }
+  const load = unstable_cache(
+    async () => {
+      const { response, data } = await callSupabaseRpcUncached(functionName, payload);
+      if (!response.ok) throw new RpcFailure(response.status, data);
+      return data;
+    },
+    ["bbs-rpc", functionName, JSON.stringify(payload)],
+    { revalidate: CACHE_SECONDS, tags: [BBS_DATA_CACHE_TAG] }
+  );
+  try {
+    const data = await load();
+    return { response: new Response(null, { status: 200 }), data };
+  } catch (error) {
+    if (error instanceof RpcFailure) {
+      return { response: new Response(null, { status: error.status }), data: error.data };
+    }
+    throw error;
+  }
+}
+
+async function callSupabaseRpcUncached(functionName: string, payload: Record<string, unknown>) {
   const { url, serviceRole } = ensureSupabaseConfig();
   const response = await fetch(`${url}/rest/v1/rpc/${functionName}`, {
     method: "POST",

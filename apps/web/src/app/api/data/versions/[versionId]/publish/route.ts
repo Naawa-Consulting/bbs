@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestAuthz } from "../../../../_lib/authz";
 import { supabaseAdminPostgrest } from "../../../../_lib/supabase-admin";
+import { invalidateBbsDataCache } from "../../../../_lib/backend";
 
 export const dynamic = "force-dynamic";
 
@@ -61,5 +62,6 @@ export async function POST(
     );
   }
 
+  invalidateBbsDataCache();
   return NextResponse.json({ ok: true, item: published.data[0] });
 }
