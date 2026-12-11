@@ -79,7 +79,8 @@ export async function forwardLegacy(
  *   respuesta cacheada no depende de quién la pidió.
  * - Solo se cachean respuestas correctas; los errores siempre vuelven a la base.
  * - Entradas de más de 2 MB no se guardan (límite de Vercel): esas consultas siguen yendo a la base.
- * - Se invalida con invalidateBbsDataCache() al cambiar datos (Push, publicar versión, borrar estudio);
+ * - Se invalida con invalidateBbsDataCache() al cambiar datos (Push, publicar versión, borrar estudio)
+ *   y, para los recálculos en segundo plano, con el sello de datos en la clave (getDataStamp);
  *   además vence sola a la hora (sirve la copia vencida mientras recalcula en segundo plano).
  */
 export const BBS_DATA_CACHE_TAG = "bbs-data";
@@ -116,17 +117,38 @@ export function invalidateBbsDataCache() {
   }
 }
 
+/**
+ * Sello de datos (supabase/sql/043): cambia cuando la cola de recálculo de pg_cron encola o termina un
+ * estudio. Va en la clave de la caché porque esos recálculos ocurren fuera de esta app y no pueden
+ * llamar a invalidateBbsDataCache(). Se pide como mucho cada 30 s por instancia.
+ */
+const STAMP_TTL_MS = 30_000;
+let stampCache: { value: string; at: number } | null = null;
+async function getDataStamp(): Promise<string> {
+  if (stampCache && Date.now() - stampCache.at < STAMP_TTL_MS) return stampCache.value;
+  try {
+    const { response, data } = await callSupabaseRpcUncached("bbs_data_stamp", {});
+    const value = response.ok && typeof data === "string" ? data : "?";
+    if (response.ok) stampCache = { value, at: Date.now() };
+    return value;
+  } catch {
+    return "?";
+  }
+}
+
 export async function callSupabaseRpc(functionName: string, payload: Record<string, unknown>) {
   if (!CACHEABLE_RPCS.has(functionName) || process.env.BBS_DATA_CACHE === "off") {
     return callSupabaseRpcUncached(functionName, payload);
   }
+  const stamp = await getDataStamp();
+  if (stamp === "?") return callSupabaseRpcUncached(functionName, payload);
   const load = unstable_cache(
     async () => {
       const { response, data } = await callSupabaseRpcUncached(functionName, payload);
       if (!response.ok) throw new RpcFailure(response.status, data);
       return data;
     },
-    ["bbs-rpc", functionName, JSON.stringify(payload)],
+    ["bbs-rpc", stamp, functionName, JSON.stringify(payload)],
     { revalidate: CACHE_SECONDS, tags: [BBS_DATA_CACHE_TAG] }
   );
   try {

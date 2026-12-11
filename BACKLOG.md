@@ -151,12 +151,3 @@ _(vacío — mover aquí lo que se esté trabajando)_
   Medium ~$60, Large ~$110 (primera con CPU dedicada).
 - **Hecho cuando:** haya clientes pagando y se elija tamaño.
 
-### [B-025] El recálculo del Push no cabe en el límite de 8 s de la API
-- **Tipo:** bug · **Origen:** revisión de B-024 · 2026-12-11
-- `finalizePush` llama por PostgREST a `bbs_refresh_respondent_cubes` (estudio más grande: 18.8 s;
-  solo sus mapas de touchpoints, 12.1 s) y a `bbs_refresh_touchpoint_conditional` (llegó a 47 s). El
-  rol `authenticator` tiene `statement_timeout=8s`: en estudios grandes fallarían, se registra un
-  aviso y el estudio queda fuera de los filtros demográficos. No ha habido Push desde agosto.
-- Opciones: subir `statement_timeout` del rol `service_role` (afecta también las consultas de las
-  páginas) o activar `pg_cron` y recalcular en segundo plano desde una cola.
-- **Hecho cuando:** un Push del estudio más grande deja sus mapas al día sin avisos.

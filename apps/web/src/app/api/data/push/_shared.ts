@@ -523,49 +523,33 @@ export async function finalizePush(
       summary.respondent_failures = respondents.failed;
     }
 
-    // computePushSummary acaba de reescribir touchpoint_metrics sin consideración ni compra por
-    // touchpoint: se derivan de respondent_facts (ya cargado por FastAPI). Si falla, el Push sigue
-    // siendo válido; solo quedan vacías esas dos métricas en Network. Ver supabase/sql/038.
+    // Recálculos derivados de respondent_facts (consideración/compra por touchpoint, 038, y mapas de
+    // bits demográficos, 040-041). En estudios grandes tardan más que el límite de PostgREST (8 s) y
+    // de esta ruta (30 s), así que solo se encolan: pg_cron los procesa al minuto siguiente
+    // (supabase/sql/043). Mientras tanto el estudio se ve con sus cifras anteriores.
     if (studyIds.length) {
-      const refresh = await supabaseAdminPostgrest("rpc/bbs_refresh_touchpoint_conditional", {
+      const queued = await supabaseAdminPostgrest("rpc/bbs_enqueue_refresh", {
         method: "POST",
-        body: { p_study_ids: studyIds },
+        body: { p_study_ids: studyIds, p_job_id: jobId },
       }).catch((error: unknown) => ({ response: null, data: error instanceof Error ? error.message : String(error) }));
-      if (!refresh.response?.ok) {
-        await supabaseAdminPostgrest("ingestion_job_logs", {
-          method: "POST",
-          body: [
-            {
-              job_id: jobId,
-              level: "warn",
-              message: "No se pudieron calcular consideración y compra por touchpoint.",
-              context: { detail: refresh.data },
-            },
-          ],
-        }).catch(() => undefined);
-      }
-    }
-
-    // Cubos por celda demográfica (supabase/sql/040): sin ellos, los filtros de género/NSE/edad
-    // dejan fuera al estudio. Uno por uno para que cada llamada quede en pocos segundos.
-    for (const studyId of studyIds) {
-      const cubes = await supabaseAdminPostgrest("rpc/bbs_refresh_respondent_cubes", {
+      await supabaseAdminPostgrest("ingestion_job_logs", {
         method: "POST",
-        body: { p_study_ids: [studyId] },
-      }).catch((error: unknown) => ({ response: null, data: error instanceof Error ? error.message : String(error) }));
-      if (!cubes.response?.ok) {
-        await supabaseAdminPostgrest("ingestion_job_logs", {
-          method: "POST",
-          body: [
-            {
-              job_id: jobId,
-              level: "warn",
-              message: "No se pudieron recalcular los cubos demográficos del estudio.",
-              context: { study_id: studyId, detail: cubes.data },
-            },
-          ],
-        }).catch(() => undefined);
-      }
+        body: [
+          queued.response?.ok
+            ? {
+                job_id: jobId,
+                level: "info",
+                message: "Recálculo demográfico encolado; termina en unos minutos.",
+                context: { study_ids: studyIds },
+              }
+            : {
+                job_id: jobId,
+                level: "warn",
+                message: "No se pudo encolar el recálculo demográfico.",
+                context: { study_ids: studyIds, detail: queued.data },
+              },
+        ],
+      }).catch(() => undefined);
     }
 
     await supabaseAdminPostgrest("ingestion_jobs?id=eq." + jobId, {

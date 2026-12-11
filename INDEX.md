@@ -234,6 +234,7 @@ no está trackeado en git.
 | 040_respondent_demo_cubes.sql | Filtros demográficos rápidos (B-001): mapas de bits de touchpoints (`respondent_touchpoint_bits` + `respondent_bit_index`) y `respondent_study_measures`. Su cubo de Journey se reemplazó en 041. Aplicada en producción. |
 | 041_journey_bits.sql | Journey con filtro demográfico desde mapas de bits (`respondent_journey_bits`, `bbs_journey_rows_bits`); `bbs_refresh_respondent_cubes` vigente (la llama `finalizePush`); borra el cubo de 040. Aplicada en producción. |
 | 042_network_brand_sources.sql | `bbs_network_brand_sources`: combinaciones marca–estudio–taxonomía para `/network` (sustituye pedir la tabla completa de touchpoints). Aplicada en producción. |
+| 043_refresh_queue.sql | Cola de recálculo del Push (`bbs_refresh_queue`, `bbs_enqueue_refresh`) procesada cada minuto por `pg_cron` (`bbs_process_refresh_queue`), y `bbs_data_stamp` para la clave de la caché del gateway. Aplicada en producción. |
 | 034_respondent_facts_index_fix.sql | Índice `(study_id, respondent_no)` en lugar de `(study_id)`: 320 ms → 30.9 ms en una consulta filtrada. |
 | 028_market_lens_automotive_and_smartphones.sql | Agrega Automotriz (Vehículos de pasajeros/híbridos) y Tecnología→Hardware→Teléfonos celulares a los fallbacks `bbs_market_sector`/`bbs_market_subsector`/`bbs_market_category` — primeras categorías con `market_sector` propio ("Automotive"/"Technology") en vez de heredar el genérico de su sector estándar. |
 
