@@ -4,7 +4,7 @@ Lo que **podría o debería pasar**: necesidades, ideas, peticiones y bugs conoc
 [BITACORA.md](BITACORA.md); el estado actual, en [README.md](README.md). Se mantiene en automático — ver
 protocolo en [CLAUDE.md](CLAUDE.md).
 
-**Última actualización:** 2026-12-10
+**Última actualización:** 2026-12-11
 
 ## Cómo se usa
 
@@ -33,18 +33,6 @@ Plantilla:
 _(vacío — mover aquí lo que se esté trabajando)_
 
 ## Siguiente
-
-### [B-001] `/network` falla con filtros demográficos
-- **Tipo:** bug
-- **Origen:** revisión de Network en local · 2026-12-02 (BITACORA 2026-12-02 cont.)
-- **Por qué importa:** cualquier filtro de Género/NSE/Edad con el rango de años por defecto da 500
-  (`statement timeout`, ~9 s) y la vista muestra «Unable to load network data». El cuello está en
-  `bbs_network` con datos por respondente (`supabase/sql/037`); `touchpoints/table_multi` responde en ~1 s.
-- **Hecho cuando:** `/network` con un filtro demográfico y 2019–2026 responde bajo el timeout en producción.
-- **Avance 2026-12-10:** conteos precalculados en producción (`supabase/sql/040`). Cada ruta con filtro
-  responde sola en 3–5 s; falta que aguanten llamadas simultáneas: cuatro a la vez (como dispara la
-  página) todavía dan `statement timeout` en Journey y Network. Siguiente paso: medir dónde se van los
-  ~3 s de `bbs_network` con filtro (sin filtro es rápido) y cuánto suma el gateway.
 
 ### [B-003] Aviso de muestra chica (Fase 4)
 - **Tipo:** mejora
@@ -154,3 +142,11 @@ _(vacío — mover aquí lo que se esté trabajando)_
   iniciada y revisar todo de extremo a extremo (correos de Supabase, bilingüe, estilo naawa).
 - **Hecho cuando:** un admin invita a alguien desde `/admin`; el invitado recibe el correo, fija su
   contraseña y entra; cualquier usuario puede cambiar su contraseña y recuperarla si la olvida.
+
+### [B-024] Primera consulta lenta en cada conexión nueva a la base
+- **Tipo:** deuda · **Origen:** B-001 · 2026-12-11
+- En una conexión nueva, cada objeto que se toca por primera vez cuesta ~50 ms (hasta una función
+  trivial); la primera llamada de Network suma ~1 s fijo. PostgREST abre conexiones nuevas tras estar
+  inactivo, y con 6 peticiones filtradas a la vez la mitad aún da `statement timeout` (4 a la vez pasan,
+  5.5–6.6 s). Catálogos pequeños (no es hinchazón); apunta a una instancia chica de CPU. Opciones:
+  subir el cómputo de Supabase (costo, decisión del usuario), o cachear respuestas en la ruta.
