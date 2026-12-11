@@ -53,6 +53,10 @@ async function deleteSnapshotByStudy(studyId: string) {
   const tables = [
     "respondent_facts",
     "respondent_demographics",
+    "respondent_touchpoint_bits",
+    "respondent_bit_index",
+    "respondent_journey_cube",
+    "respondent_study_measures",
     "journey_metrics",
     "touchpoint_metrics",
     "study_catalog",

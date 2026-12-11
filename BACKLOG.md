@@ -41,6 +41,10 @@ _(vacío — mover aquí lo que se esté trabajando)_
   (`statement timeout`, ~9 s) y la vista muestra «Unable to load network data». El cuello está en
   `bbs_network` con datos por respondente (`supabase/sql/037`); `touchpoints/table_multi` responde en ~1 s.
 - **Hecho cuando:** `/network` con un filtro demográfico y 2019–2026 responde bajo el timeout en producción.
+- **Avance 2026-12-10:** conteos precalculados en producción (`supabase/sql/040`). Cada ruta con filtro
+  responde sola en 3–5 s; falta que aguanten llamadas simultáneas: cuatro a la vez (como dispara la
+  página) todavía dan `statement timeout` en Journey y Network. Siguiente paso: medir dónde se van los
+  ~3 s de `bbs_network` con filtro (sin filtro es rápido) y cuánto suma el gateway.
 
 ### [B-003] Aviso de muestra chica (Fase 4)
 - **Tipo:** mejora

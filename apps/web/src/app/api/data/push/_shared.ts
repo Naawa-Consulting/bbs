@@ -545,6 +545,28 @@ export async function finalizePush(
       }
     }
 
+    // Cubos por celda demográfica (supabase/sql/040): sin ellos, los filtros de género/NSE/edad
+    // dejan fuera al estudio. Uno por uno para que cada llamada quede en pocos segundos.
+    for (const studyId of studyIds) {
+      const cubes = await supabaseAdminPostgrest("rpc/bbs_refresh_respondent_cubes", {
+        method: "POST",
+        body: { p_study_ids: [studyId] },
+      }).catch((error: unknown) => ({ response: null, data: error instanceof Error ? error.message : String(error) }));
+      if (!cubes.response?.ok) {
+        await supabaseAdminPostgrest("ingestion_job_logs", {
+          method: "POST",
+          body: [
+            {
+              job_id: jobId,
+              level: "warn",
+              message: "No se pudieron recalcular los cubos demográficos del estudio.",
+              context: { study_id: studyId, detail: cubes.data },
+            },
+          ],
+        }).catch(() => undefined);
+      }
+    }
+
     await supabaseAdminPostgrest("ingestion_jobs?id=eq." + jobId, {
       method: "PATCH",
       body: {
