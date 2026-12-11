@@ -143,10 +143,23 @@ _(vacío — mover aquí lo que se esté trabajando)_
 - **Hecho cuando:** un admin invita a alguien desde `/admin`; el invitado recibe el correo, fija su
   contraseña y entra; cualquier usuario puede cambiar su contraseña y recuperarla si la olvida.
 
-### [B-024] Primera consulta lenta en cada conexión nueva a la base
-- **Tipo:** deuda · **Origen:** B-001 · 2026-12-11
-- En una conexión nueva, cada objeto que se toca por primera vez cuesta ~50 ms (hasta una función
-  trivial); la primera llamada de Network suma ~1 s fijo. PostgREST abre conexiones nuevas tras estar
-  inactivo, y con 6 peticiones filtradas a la vez la mitad aún da `statement timeout` (4 a la vez pasan,
-  5.5–6.6 s). Catálogos pequeños (no es hinchazón); apunta a una instancia chica de CPU. Opciones:
-  subir el cómputo de Supabase (costo, decisión del usuario), o cachear respuestas en la ruta.
+### [B-024] La base se satura con varias consultas filtradas a la vez
+- **Tipo:** decisión · **Origen:** B-001 · 2026-12-11
+- Instancia **Micro** de Supabase (plan Pro): 1 GB, 2 núcleos ARM compartidos con ráfaga. Tras un día
+  de carga (recálculos y pruebas) la CPU rinde una fracción: una prueba de CPU tarda ~600 ms, la
+  primera consulta en cada conexión nueva ~1 s, y 6 `/network` filtradas a la vez fallan todas
+  (18–25 s) aun con conexiones ya abiertas; 4 a la vez pasaban en 5.5–6.6 s horas antes.
+  PostgREST mantiene sus conexiones (seguían vivas tras 7 min inactivas), así que no es el pool.
+- Opciones: subir el cómputo (Small ~$15/mes, Medium ~$60, Large ~$110 con CPU dedicada; Micro
+  está cubierto por el crédito de $10) y/o cachear respuestas en la ruta para no repetir consultas.
+- **Hecho cuando:** 6 `/network` filtradas simultáneas responden 200 en producción.
+
+### [B-025] El recálculo del Push no cabe en el límite de 8 s de la API
+- **Tipo:** bug · **Origen:** revisión de B-024 · 2026-12-11
+- `finalizePush` llama por PostgREST a `bbs_refresh_respondent_cubes` (estudio más grande: 18.8 s;
+  solo sus mapas de touchpoints, 12.1 s) y a `bbs_refresh_touchpoint_conditional` (llegó a 47 s). El
+  rol `authenticator` tiene `statement_timeout=8s`: en estudios grandes fallarían, se registra un
+  aviso y el estudio queda fuera de los filtros demográficos. No ha habido Push desde agosto.
+- Opciones: subir `statement_timeout` del rol `service_role` (afecta también las consultas de las
+  páginas) o activar `pg_cron` y recalcular en segundo plano desde una cola.
+- **Hecho cuando:** un Push del estudio más grande deja sus mapas al día sin avisos.
