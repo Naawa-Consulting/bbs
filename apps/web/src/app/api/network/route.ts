@@ -398,6 +398,9 @@ async function handleGET(request: NextRequest, scopeContext: ScopeContext) {
   }
   const queryString = new URLSearchParams(queryObj).toString();
   const query = queryString ? `?${queryString}` : "";
+  // Las fuentes de contexto por marca salen de otra RPC: se piden en paralelo con el grafo para no
+  // sumar dos consultas filtradas en serie (B-001).
+  const brandContextSourcesPromise = fetchBrandContextSourcesFromTouchpoints({ ...queryObj });
   const response = await handleWithDataSource(
     request,
     `/network${query}`,
@@ -425,7 +428,7 @@ async function handleGET(request: NextRequest, scopeContext: ScopeContext) {
   }
 
   const root = payload as Record<string, unknown>;
-  const brandContextSources = await fetchBrandContextSourcesFromTouchpoints(queryObj);
+  const brandContextSources = await brandContextSourcesPromise;
   const remappedNodes = Array.isArray(root.nodes)
     ? root.nodes.map((node) => {
         const current = (node || {}) as NetworkNodeLike;
