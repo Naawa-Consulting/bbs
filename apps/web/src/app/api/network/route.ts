@@ -398,9 +398,12 @@ async function handleGET(request: NextRequest, scopeContext: ScopeContext) {
   }
   const queryString = new URLSearchParams(queryObj).toString();
   const query = queryString ? `?${queryString}` : "";
-  // Las fuentes de contexto por marca salen de otra RPC: se piden en paralelo con el grafo para no
-  // sumar dos consultas filtradas en serie (B-001).
-  const brandContextSourcesPromise = fetchBrandContextSourcesFromTouchpoints({ ...queryObj });
+  // Las fuentes de contexto por marca (estudio + taxonomía) no dependen del filtro demográfico: se piden
+  // sin él, por la ruta rápida y en paralelo con el grafo. Con el filtro eran una segunda consulta
+  // filtrada que, con varias peticiones a la vez, saturaba la base (B-001).
+  const contextQuery: Record<string, string> = { ...queryObj };
+  for (const key of ["gender", "nse", "age_min", "age_max"]) delete contextQuery[key];
+  const brandContextSourcesPromise = fetchBrandContextSourcesFromTouchpoints(contextQuery);
   const response = await handleWithDataSource(
     request,
     `/network${query}`,
