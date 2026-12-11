@@ -55,7 +55,7 @@ async function deleteSnapshotByStudy(studyId: string) {
     "respondent_demographics",
     "respondent_touchpoint_bits",
     "respondent_bit_index",
-    "respondent_journey_cube",
+    "respondent_journey_bits",
     "respondent_study_measures",
     "journey_metrics",
     "touchpoint_metrics",

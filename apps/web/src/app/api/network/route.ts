@@ -153,17 +153,11 @@ async function fetchBrandContextSourcesFromTouchpoints(
 ): Promise<Map<string, Array<Record<string, unknown>>>> {
   const byBrand = new Map<string, Array<Record<string, unknown>>>();
   if (getDataSource() !== "supabase") return byBrand;
-  const payload = {
-    query: {
-      ...queryObj,
-      limit_mode: "all",
-      sort_by: "recall",
-      sort_dir: "desc",
-    },
-    payload: {},
-  };
+  // Solo las combinaciones distintas marca–estudio–taxonomía, en el orden de la tabla de touchpoints
+  // (supabase/sql/042). Antes se pedía la tabla completa (~10 mil filas) para lo mismo (B-001).
+  const payload = { query: queryObj };
   try {
-    const { response, data } = await callSupabaseRpc("bbs_touchpoints_table_multi", payload);
+    const { response, data } = await callSupabaseRpc("bbs_network_brand_sources", payload);
     if (!response.ok) return byBrand;
     const root = (data || {}) as { rows?: TouchpointRowLike[] };
     const rows = Array.isArray(root.rows) ? root.rows : [];

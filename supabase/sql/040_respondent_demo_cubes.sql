@@ -1,5 +1,8 @@
 -- 040 — Filtros demográficos rápidos: conteos precalculados por respondente (B-001).
 --
+-- NOTA: el cubo de Journey (respondent_journey_cube, bbs_journey_rows_cube) se reemplazó por mapas
+-- de bits en 041 y ya no existe; bbs_refresh_respondent_cubes vigente es la de 041.
+--
 -- Problema: con cualquier filtro demográfico (género, NSE, edad), bbs_journey_rows_filtered y
 -- bbs_touchpoint_rows_filtered recorrían respondent_facts (6.7 M filas) respondente por
 -- respondente. Con 10 estudios tardaban ~8 s (Journey) y ~38 s (touchpoints); con todos los
