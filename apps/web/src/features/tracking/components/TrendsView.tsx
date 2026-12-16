@@ -233,13 +233,18 @@ export default function TrendsView({ model, sourceText, headerActions }: TrendsV
   };
   const others = rows.filter((r) => r.name !== highlight && measured(r, activeMetric).length);
 
-  // Etiquetas al final de cada serie, separadas al menos 16 px para que no se encimen.
+  // Etiquetas de cada serie, todas en la columna derecha (después del último periodo) y separadas al
+  // menos 16 px. Antes se ponían junto al último punto: las series que terminan a mitad del eje dejaban
+  // su etiqueta encima de las líneas de las demás. Las que terminan antes dicen en qué periodo.
+  const lastAxisKey = axis[axis.length - 1];
   const endLabels = (() => {
     const items = [...(hlRow ? [hlRow] : []), ...others]
       .map((row) => {
         const pts = seriesOf(row).points;
         const end = pts[pts.length - 1];
-        return end ? { name: row.name, end, hl: row.name === highlight, y: yOf(end.v) + 4 } : null;
+        return end
+          ? { name: row.name, end, hl: row.name === highlight, early: end.k !== lastAxisKey, y: yOf(end.v) + 4 }
+          : null;
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x))
       .sort((a, b) => a.y - b.y);
@@ -587,16 +592,23 @@ export default function TrendsView({ model, sourceText, headerActions }: TrendsV
                     <g key={`l-${item.name}`}>
                       {item.hl ? (
                         <>
-                          <text x={xOf(item.end.k) + 16} y={item.y} fontSize={14} fontWeight={700} fill={COLOR.resaltado}>
-                            {item.name}
+                          <text x={X1 + 16} y={item.y} fontSize={14} fontWeight={700} fill={COLOR.resaltado}>
+                            {item.name.length > 15 ? `${item.name.slice(0, 14)}…` : item.name}
+                            <title>{item.name}</title>
                           </text>
-                          <text x={xOf(item.end.k) + 16} y={item.y + 18} fontSize={14} fontWeight={700} fill={COLOR.tinta}>
+                          <text x={X1 + 16} y={item.y + 18} fontSize={14} fontWeight={700} fill={COLOR.tinta}>
                             {pct(item.end.v)}
+                            {item.early ? (
+                              <tspan fontSize={11} fontWeight={400} fill={COLOR.gris}>{` · ${labelOf(item.end.k)}`}</tspan>
+                            ) : null}
                           </text>
                         </>
                       ) : (
-                        <text x={xOf(item.end.k) + 10} y={item.y} fontSize={12} fill={COLOR.gris}>
-                          {item.name.length > 18 ? `${item.name.slice(0, 16)}…` : item.name} {pct(item.end.v)}
+                        <text x={X1 + 10} y={item.y} fontSize={item.early ? 11 : 12} fill={COLOR.gris}>
+                          {item.early
+                            ? `${item.name.length > 11 ? `${item.name.slice(0, 10)}…` : item.name} ${pct(item.end.v)} · ${labelOf(item.end.k)}`
+                            : `${item.name.length > 16 ? `${item.name.slice(0, 15)}…` : item.name} ${pct(item.end.v)}`}
+                          <title>{`${item.name} · ${labelOf(item.end.k)}: ${pct(item.end.v)}`}</title>
                         </text>
                       )}
                     </g>

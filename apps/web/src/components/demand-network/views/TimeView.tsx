@@ -5,7 +5,7 @@
 // alcance. Valor de un touchpoint en un año = promedio ponderado por base (n_base) del valor de sus
 // enlaces con marcas. Tres touchpoints en color, dos de contexto en gris; tramo punteado donde falta un
 // año; punto negro en el máximo de cada serie en color. Panel lateral: mayores cambios entre los dos
-// últimos años con dato.
+// últimos años con dato. Botón «Reproducir»: dibuja las series año por año con la escala fija.
 
 import { useEffect, useMemo, useState } from "react";
 
@@ -84,6 +84,8 @@ export default function TimeView({
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [picked, setPicked] = useState<string[] | null>(null);
+  // Reproducción: índice del último año visible del eje; null = todos los años (sin reproducir).
+  const [playIdx, setPlayIdx] = useState<number | null>(null);
 
   const yearsKey = years.join(",");
   useEffect(() => {
@@ -92,6 +94,7 @@ export default function TimeView({
     setLoading(true);
     setFailed(false);
     setByYear(new Map());
+    setPlayIdx(null);
     const queue = years.slice();
     const results = new Map<string, YearSeries>();
     const worker = async () => {
@@ -162,6 +165,17 @@ export default function TimeView({
     return Array.from({ length: last - first + 1 }, (_, i) => String(first + i));
   })();
 
+  // Avanza un año cada 0.9 s y al llegar al último vuelve a mostrar todo.
+  const axisLength = axisYears.length;
+  useEffect(() => {
+    if (playIdx === null) return;
+    const handle = setTimeout(() => setPlayIdx(playIdx < axisLength - 1 ? playIdx + 1 : null), 900);
+    return () => clearTimeout(handle);
+  }, [playIdx, axisLength]);
+  const playing = playIdx !== null;
+  const visibleUntil = playIdx === null ? axisYears.length - 1 : playIdx;
+  const currentYear = playing ? axisYears[visibleUntil] : model.last;
+
   // Geometría del gráfico.
   const VB_W = 900;
   const VB_H = 380;
@@ -182,7 +196,10 @@ export default function TimeView({
   const ticks = Array.from({ length: Math.round(yMax / step) + 1 }, (_, i) => i * step);
 
   const segments = (name: string) => {
+    // La escala (maxV) usa todos los años; aquí solo entran los visibles, para que al reproducir los
+    // ejes no salten.
     const points = axisYears
+      .slice(0, visibleUntil + 1)
       .map((y) => ({ y, v: byYear.get(y)?.get(name) }))
       .filter((p): p is { y: string; v: number } => typeof p.v === "number");
     const segs: Array<{ points: string; dashed: boolean }> = [];
@@ -225,6 +242,19 @@ export default function TimeView({
         "Three touchpoints in color and two for context in gray. Dashed segment: years without data. Black dot: the highest value across the colored series. Annual value: base-weighted average across measured brands."
       )}
       source={source}
+      actions={
+        !loading && !failed && axisYears.length > 1 && model.withData.length ? (
+          <button
+            type="button"
+            aria-pressed={playing}
+            onClick={() => setPlayIdx(playing ? null : 0)}
+            className="flex h-10 items-center gap-2 border border-borde bg-white px-4 text-sm font-medium text-marca hover:border-marca"
+          >
+            <span aria-hidden="true" className="text-xs">{playing ? "■" : "▶"}</span>
+            {playing ? t("Detener", "Stop") : t("Reproducir", "Play")}
+          </button>
+        ) : null
+      }
     >
       {loading ? (
         <div className="h-[380px] animate-pulse bg-humo" aria-label={t("Cargando la evolución", "Loading trends")} />
@@ -233,6 +263,11 @@ export default function TimeView({
       ) : (
         <div className="flex flex-wrap items-stretch gap-8">
           <div className="min-w-0 flex-[999_1_560px]">
+            {playing ? (
+              <span className="sr-only" aria-live="polite">
+                {currentYear}
+              </span>
+            ) : null}
             <svg
               viewBox={`0 0 ${VB_W} ${VB_H}`}
               role="img"
@@ -256,7 +291,7 @@ export default function TimeView({
               </g>
               <g fontSize={12} fill="#6E6E68" textAnchor="middle">
                 {axisYears.map((y) => (
-                  <text key={y} x={xOf(y)} y={Y1 + 24} fill={y === model.last ? "#1C2B21" : "#6E6E68"} fontWeight={y === model.last ? 600 : 400}>
+                  <text key={y} x={xOf(y)} y={Y1 + 24} fill={y === currentYear ? "#1C2B21" : "#6E6E68"} fontWeight={y === currentYear ? 600 : 400}>
                     {y}
                   </text>
                 ))}

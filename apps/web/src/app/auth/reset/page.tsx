@@ -4,9 +4,10 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createSupabaseBrowserClient } from "../../../lib/supabase/browser";
 import { useLang } from "../../../lib/i18n";
+import { authErrorPair } from "../../../lib/server-messages";
 
 // Mensajes como pareja { es, en } para que sigan el idioma si se cambia con el mensaje en pantalla;
-// los errores de Supabase llegan en un solo idioma y se muestran tal cual.
+// los errores de Supabase se traducen por su código (`authErrorPair`).
 type Msg = string | { es: string; en: string };
 
 export default function ResetPasswordPage() {
@@ -61,13 +62,13 @@ export default function ResetPasswordPage() {
       const supabase = createSupabaseBrowserClient();
       const { error: updateError } = await supabase.auth.updateUser({ password });
       if (updateError) {
-        setError(updateError.message);
+        setError(authErrorPair(updateError, { es: "No se pudo actualizar la contraseña.", en: "Unable to update password." }));
         return;
       }
       setMessage({ es: "Contraseña actualizada. Redirigiendo…", en: "Password updated successfully. Redirecting…" });
       setTimeout(() => router.replace(nextPath), 900);
     } catch (err) {
-      setError(err instanceof Error ? err.message : { es: "No se pudo actualizar la contraseña.", en: "Unable to update password." });
+      setError(authErrorPair(err, { es: "No se pudo actualizar la contraseña.", en: "Unable to update password." }));
     } finally {
       setLoading(false);
     }

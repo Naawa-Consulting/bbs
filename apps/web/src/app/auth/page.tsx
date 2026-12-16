@@ -4,20 +4,31 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createSupabaseBrowserClient } from "../../lib/supabase/browser";
 import { useLang } from "../../lib/i18n";
+import { authErrorPair, type LocalizedText } from "../../lib/server-messages";
 
 export default function AuthPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<LocalizedText | string | null>(null);
   const [loadingLogin, setLoadingLogin] = useState(false);
   const [loadingRecovery, setLoadingRecovery] = useState(false);
   const [enabled, setEnabled] = useState(true);
 
   const nextPath = useMemo(() => searchParams.get("next") || "/journey", [searchParams]);
+
+  // El callback redirige aquí con ?error=invalid_or_expired_link si el enlace del correo no sirve.
+  useEffect(() => {
+    if (searchParams.get("error") === "invalid_or_expired_link") {
+      setError({
+        es: "El enlace venció o ya se usó. Pide uno nuevo con «Recuperar contraseña» o pide otra invitación.",
+        en: "The link expired or was already used. Request a new one with “Recover password” or ask for another invitation.",
+      });
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     setEnabled((process.env.NEXT_PUBLIC_BBS_AUTH_MODE || "off").toLowerCase() === "supabase");
@@ -67,12 +78,12 @@ export default function AuthPage() {
         password,
       });
       if (signInError) {
-        setError(signInError.message);
+        setError(authErrorPair(signInError, { es: "No se pudo iniciar sesión.", en: "Unable to sign in." }));
       } else {
         router.replace(nextPath);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("No se pudo iniciar sesión.", "Unable to sign in."));
+      setError(authErrorPair(err, { es: "No se pudo iniciar sesión.", en: "Unable to sign in." }));
     } finally {
       setLoadingLogin(false);
     }
@@ -98,12 +109,12 @@ export default function AuthPage() {
         redirectTo,
       });
       if (recoveryError) {
-        setError(recoveryError.message);
+        setError(authErrorPair(recoveryError, { es: "No se pudo enviar el enlace de recuperación.", en: "Unable to send recovery link." }));
       } else {
         setMessage(t("Enlace de recuperación enviado. Revisa tu correo.", "Recovery link sent. Check your email."));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("No se pudo enviar el enlace de recuperación.", "Unable to send recovery link."));
+      setError(authErrorPair(err, { es: "No se pudo enviar el enlace de recuperación.", en: "Unable to send recovery link." }));
     } finally {
       setLoadingRecovery(false);
     }
@@ -169,7 +180,7 @@ export default function AuthPage() {
             )}
           </p>
           {message ? <p className="m-0 text-sm text-marca">{message}</p> : null}
-          {error ? <p className="m-0 text-sm text-terracota">{error}</p> : null}
+          {error ? <p className="m-0 text-sm text-terracota">{typeof error === "string" ? error : error[lang]}</p> : null}
         </form>
       )}
     </div>

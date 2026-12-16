@@ -14,6 +14,7 @@ import {
 } from "../../features/tracking/data/buildTrackingSeriesModel";
 import type { TrackingSeriesModel } from "../../features/tracking/types";
 import { useLang } from "../../lib/i18n";
+import { localizeServerMessage, localizeServerNotice } from "../../lib/server-messages";
 
 type LoadState = "idle" | "loading" | "error";
 
@@ -162,7 +163,7 @@ export default function TrackingPage() {
           )}
         </p>
         {model?.meta?.warnings?.length ? (
-          <p className="m-0 mt-2 font-serif text-sm text-terracota">{model.meta.warnings[0]}</p>
+          <p className="m-0 mt-2 font-serif text-sm text-terracota">{localizeServerNotice(lang, model.meta.warnings[0])}</p>
         ) : null}
       </section>
     ) : null;
@@ -190,14 +191,14 @@ export default function TrackingPage() {
 
       {state === "error" && (
         <div className="border border-terracota/40 bg-white p-6">
-          <p className="m-0 font-serif text-sm text-terracota">{error || t("No se pudieron cargar las tendencias.", "Could not load trends.")}</p>
+          <p className="m-0 font-serif text-sm text-terracota">{localizeServerMessage(lang, error, { es: "No se pudieron cargar las tendencias.", en: "Could not load trends." })}</p>
         </div>
       )}
 
       {model && state !== "error" ? (
         <div className={state === "loading" ? "pointer-events-none opacity-60 transition-opacity" : "transition-opacity"} aria-busy={state === "loading"}>
           {model.meta?.warnings?.length ? (
-            <div className="mb-4 border border-borde bg-white px-4 py-3 font-serif text-sm text-prosa">{model.meta.warnings[0]}</div>
+            <div className="mb-4 border border-borde bg-white px-4 py-3 font-serif text-sm text-prosa">{localizeServerNotice(lang, model.meta.warnings[0])}</div>
           ) : null}
           <TrendsView
             model={model}

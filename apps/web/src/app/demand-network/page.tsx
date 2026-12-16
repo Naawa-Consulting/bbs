@@ -18,6 +18,7 @@ import type { DNViewMode } from "../../components/demand-network/views/types";
 import { ChipToggleGroup, Toolbar } from "../../components/demand-network/ControlsToolbar";
 import { useScope, type StudyOption } from "../../components/layout/ScopeProvider";
 import { pick, useLang, type Lang } from "../../lib/i18n";
+import { localizeServerMessage, localizeServerNotice } from "../../lib/server-messages";
 
 type NetworkNode = {
   id: string;
@@ -575,9 +576,9 @@ export default function DemandNetworkPage() {
           ) {
             return;
           }
-          const payload = (await response.json()) as NetworkResponse;
-          if (!response.ok || !payload.ok) {
-            throw new Error("Unable to load network data.");
+          const payload = (await response.json().catch(() => null)) as (NetworkResponse & { detail?: unknown }) | null;
+          if (!response.ok || !payload?.ok) {
+            throw new Error(typeof payload?.detail === "string" ? payload.detail : `HTTP ${response.status}`);
           }
           setData(payload);
           setState("idle");
@@ -590,7 +591,7 @@ export default function DemandNetworkPage() {
             return;
           }
           setState("error");
-          setError(err instanceof Error ? err.message : "Unable to load network.");
+          setError(err instanceof Error ? err.message : null);
         }
       };
 
@@ -901,7 +902,7 @@ export default function DemandNetworkPage() {
 
       <section className="relative">
         {data?.meta?.warning && (
-          <div className="mb-4 border border-borde bg-white px-4 py-3 font-serif text-sm text-prosa">{data.meta.warning}</div>
+          <div className="mb-4 border border-borde bg-white px-4 py-3 font-serif text-sm text-prosa">{localizeServerNotice(lang, data.meta.warning)}</div>
         )}
         {selectedBrandsWithoutLinks > 0 && (
           <div className="mb-4 border border-borde bg-white px-4 py-3 font-serif text-sm text-prosa">
@@ -917,7 +918,7 @@ export default function DemandNetworkPage() {
           </div>
         )}
         {data?.meta?.empty_reason && (
-          <div className="mb-4 border border-borde bg-white px-4 py-3 font-serif text-sm text-prosa">{data.meta.empty_reason}</div>
+          <div className="mb-4 border border-borde bg-white px-4 py-3 font-serif text-sm text-prosa">{localizeServerNotice(lang, data.meta.empty_reason)}</div>
         )}
 
         {state === "loading" && viewMode !== "time" && (
@@ -926,7 +927,9 @@ export default function DemandNetworkPage() {
 
         {state === "error" && (
           <div className="border border-terracota/40 bg-white p-6">
-            <p className="m-0 font-serif text-sm text-terracota" title={error ?? undefined}>{t("No se pudo cargar la red.", "Could not load the network.")}</p>
+            <p className="m-0 font-serif text-sm text-terracota">
+              {localizeServerMessage(lang, error, { es: "No se pudo cargar la red.", en: "Could not load the network." })}
+            </p>
             <button
               className="mt-4 h-10 border border-borde bg-white px-4 text-sm font-medium text-marca hover:border-marca"
               type="button"

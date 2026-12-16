@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 
 import { useScope } from "../../../components/layout/ScopeProvider";
 import { useLang } from "../../../lib/i18n";
+import { serverMessagePair } from "../../../lib/server-messages";
+import { stageName } from "../data/stageNames";
 import { postJourneyTableMultiDetailed, postTouchpointsTableMultiDetailed } from "../../../lib/api";
 
 type JourneyTableRow = {
@@ -72,9 +74,10 @@ export default function JourneyDataValidationTables() {
         if (!result.ok) {
           setTableState("error");
           const message: StatusMessage =
-            result.data && typeof result.data === "object" && "detail" in result.data
-              ? String(result.data.detail)
-              : result.error || { es: "No se pudo cargar la tabla.", en: "Unable to load table." };
+            serverMessagePair(
+              result.data && typeof result.data === "object" && "detail" in result.data ? result.data.detail : result.error,
+              { es: "No se pudo cargar la tabla.", en: "Unable to load table." }
+            );
           setTableMessage(message);
           setTableRows([]);
           return;
@@ -86,7 +89,7 @@ export default function JourneyDataValidationTables() {
       .catch((error) => {
         setTableState("error");
         setTableMessage(
-          error instanceof Error ? error.message : { es: "No se pudo cargar la tabla.", en: "Unable to load table." }
+          serverMessagePair(error instanceof Error ? error.message : null, { es: "No se pudo cargar la tabla.", en: "Unable to load table." })
         );
         setTableRows([]);
       });
@@ -115,9 +118,10 @@ export default function JourneyDataValidationTables() {
         if (!result.ok) {
           setTouchpointState("error");
           const message: StatusMessage =
-            result.data && typeof result.data === "object" && "detail" in result.data
-              ? String(result.data.detail)
-              : result.error || { es: "No se pudieron cargar los touchpoints.", en: "Unable to load touchpoints." };
+            serverMessagePair(
+              result.data && typeof result.data === "object" && "detail" in result.data ? result.data.detail : result.error,
+              { es: "No se pudieron cargar los touchpoints.", en: "Unable to load touchpoints." }
+            );
           setTouchpointMessage(message);
           setTouchpointRows([]);
           return;
@@ -129,9 +133,7 @@ export default function JourneyDataValidationTables() {
       .catch((error) => {
         setTouchpointState("error");
         setTouchpointMessage(
-          error instanceof Error
-            ? error.message
-            : { es: "No se pudieron cargar los touchpoints.", en: "Unable to load touchpoints." }
+          serverMessagePair(error instanceof Error ? error.message : null, { es: "No se pudieron cargar los touchpoints.", en: "Unable to load touchpoints." })
         );
         setTouchpointRows([]);
       });
@@ -196,12 +198,12 @@ export default function JourneyDataValidationTables() {
                   <th className="etiqueta py-2 pr-3">Subsector</th>
                   <th className="etiqueta py-2 pr-3">{t("Categoría", "Category")}</th>
                   <th className="etiqueta py-2 pr-3">{t("Marca", "Brand")}</th>
-                  <th className="etiqueta py-2 pl-3 text-right">Brand Awareness</th>
-                  <th className="etiqueta py-2 pl-3 text-right">Ad Awareness</th>
-                  <th className="etiqueta py-2 pl-3 text-right">Brand Consideration</th>
-                  <th className="etiqueta py-2 pl-3 text-right">Brand Purchase</th>
-                  <th className="etiqueta py-2 pl-3 text-right">Brand Satisfaction</th>
-                  <th className="etiqueta py-2 pl-3 text-right">Brand Recommendation</th>
+                  <th className="etiqueta py-2 pl-3 text-right">{stageName("Brand Awareness", lang)}</th>
+                  <th className="etiqueta py-2 pl-3 text-right">{stageName("Ad Awareness", lang)}</th>
+                  <th className="etiqueta py-2 pl-3 text-right">{stageName("Brand Consideration", lang)}</th>
+                  <th className="etiqueta py-2 pl-3 text-right">{stageName("Brand Purchase", lang)}</th>
+                  <th className="etiqueta py-2 pl-3 text-right">{stageName("Brand Satisfaction", lang)}</th>
+                  <th className="etiqueta py-2 pl-3 text-right">{stageName("Brand Recommendation", lang)}</th>
                 </tr>
               </thead>
               <tbody>
@@ -233,9 +235,9 @@ export default function JourneyDataValidationTables() {
       </section>
 
       <section className="main-surface p-6">
-        <h4 className="m-0 text-xl font-medium">Touchpoints (Recall)</h4>
+        <h4 className="m-0 text-xl font-medium">{t("Touchpoints (recall)", "Touchpoints (recall)")}</h4>
         <p className="m-0 mt-1 font-serif text-sm text-gris">
-          {t("Recall = % con valor == 1 dentro del módulo de touchpoints.", "Recall = % value == 1 within touchpoints module.")}
+          {t("Recall: % de la base que marca el touchpoint (valor = 1) en el módulo de touchpoints.", "Recall: % of the base that marks the touchpoint (value = 1) in the touchpoints module.")}
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <span className="etiqueta">{t("Vista:", "View:")}</span>
@@ -257,7 +259,7 @@ export default function JourneyDataValidationTables() {
             ))}
           </div>
         </div>
-        {touchpointState === "loading" && <p className="mt-4 text-sm text-gris">{t("Cargando touchpoints…", "Loading touchpoints...")}</p>}
+        {touchpointState === "loading" && <p className="mt-4 text-sm text-gris">{t("Cargando touchpoints…", "Loading touchpoints…")}</p>}
         {touchpointState === "error" && <p className="mt-4 text-sm text-terracota">{messageText(touchpointMessage)}</p>}
         {touchpointState !== "error" && touchpointRows.length > 0 && (
           <div className="mt-4 max-h-[520px] overflow-auto">

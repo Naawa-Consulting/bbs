@@ -4,7 +4,7 @@ Lo que **podría o debería pasar**: necesidades, ideas, peticiones y bugs conoc
 [BITACORA.md](BITACORA.md); el estado actual, en [README.md](README.md). Se mantiene en automático — ver
 protocolo en [CLAUDE.md](CLAUDE.md).
 
-**Última actualización:** 2026-12-11
+**Última actualización:** 2026-12-15
 
 ## Cómo se usa
 
@@ -73,13 +73,6 @@ _(vacío — mover aquí lo que se esté trabajando)_
 - 1,402 de 3,862 conexiones destacadas (36 %). Opciones: subir el umbral en modo marca (p. ej. 150) o
   marcar solo los 3 touchpoints más distintivos por marca.
 
-### [B-010] Borrar componentes sin uso
-- **Tipo:** deuda · **Origen:** rediseño · 2026-11-27
-- `HeroSankey.tsx`, `JourneyKpiStrip.tsx`, `FocusBar.tsx`, `TimeScrubber.tsx` (Journey) y
-  `app/admin/components/DataOpsPanel.tsx` (copia sin uso). Revisado 2026-12-10: nadie los importa
-  (solo `HeroSankey` → `JourneyKpiStrip` entre sí; la copia en uso es `app/data/components/DataOpsPanel.tsx`).
-  Listo para borrar.
-
 ### [B-011] Favicon y monograma BBS en SVG
 - **Tipo:** mejora · **Origen:** fase 1 del rediseño · 2026-11-27
 
@@ -87,17 +80,6 @@ _(vacío — mover aquí lo que se esté trabajando)_
 - **Tipo:** decisión · **Origen:** 2026-12-02 (cont. 11)
 - Monograma en `naawa-logo.svg`, opacidad sobre el monograma en el Agente, `font-mono` en «Cómo leerla»,
   velos blancos, botones de relleno (Ayuda, cuenta «U»), burbuja del usuario en #F0F0EC.
-
-### [B-013] Detalles de Network y Tendencias
-- **Tipo:** mejora · **Origen:** 2026-12-02
-- Mensaje de error de Network en un solo idioma; opciones de Género en inglés; «touchpoint más conectado»
-  empata a 6 sin filtros; en Tendencias, etiquetas grises de series que terminan a mitad del eje se
-  enciman con otras líneas; botón de reproducir de «En el tiempo» (estaba en el lienzo).
-
-### [B-014] Textos sin revisar en el bilingüe
-- **Tipo:** mejora · **Origen:** 2026-12-02 (cont. 10)
-- Mensajes de error del backend (`meta.warning`) llegan en un solo idioma; revisar textos nuevos de las
-  tablas de validación de Journey, tooltips de la tabla de calor y login.
 
 ### [B-015] 73 alertas de Dependabot
 - **Tipo:** deuda · **Origen:** 2026-12-02
@@ -142,6 +124,12 @@ _(vacío — mover aquí lo que se esté trabajando)_
   iniciada y revisar todo de extremo a extremo (correos de Supabase, bilingüe, estilo naawa).
 - **Hecho cuando:** un admin invita a alguien desde `/admin`; el invitado recibe el correo, fija su
   contraseña y entra; cualquier usuario puede cambiar su contraseña y recuperarla si la olvida.
+
+### [B-027] Probar en producción los mensajes de login traducidos
+- **Tipo:** mejora · **Origen:** B-014 · 2026-12-15
+- En local la autenticación está apagada y el formulario no aparece. Falta comprobar en producción la
+  contraseña incorrecta, el enlace vencido (`?error=invalid_or_expired_link`) y la recuperación, en ambos
+  idiomas.
 
 ### [B-026] Subir el cómputo de Supabase cuando haya clientes pagando
 - **Tipo:** decisión · **Origen:** usuario, revisión de B-024 · 2026-12-11

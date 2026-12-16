@@ -2,7 +2,7 @@
 
 Mapa completo de carpetas y archivos del proyecto. Se actualiza en automático — ver protocolo en [CLAUDE.md](CLAUDE.md).
 
-**Última actualización:** 2026-12-10
+**Última actualización:** 2026-12-15
 
 **Excluidos de este índice:** `node_modules/`, `.next/`, `.venv/`, `__pycache__/`, `.pytest_cache/`,
 `*.pyc`, `apps/web/tsconfig.tsbuildinfo`, archivos `.env*`. La carpeta **`data/`** completa está
@@ -45,7 +45,7 @@ estructura.
 | journey/page.tsx | Página Journey (funnel, benchmarks, heatmap). |
 | demand-network/page.tsx | Página Network: encabezado, barra de vistas (Red, Matriz, Flujo, Por sector, En el tiempo) con Agrupar / Resaltar / Métrica. |
 | tracking/page.tsx | Página Tracking (comparación por periodo). |
-| admin/page.tsx, admin/components/DataOpsPanel.tsx | Panel Admin — operaciones de datos (upload/jobs/publish), legado del módulo `/data`. |
+| admin/page.tsx | Panel Admin — usuarios, roles y alcances. |
 | data/page.tsx, data/components/DataOpsPanel.tsx | Página `/data` — UI operativa de ingesta: sube `.sav`, corre jobs, publica versiones a Supabase. |
 | agent/page.tsx | UI de chat del Agente BBS. |
 | auth/page.tsx | Formulario de login (magic link). |
@@ -123,7 +123,7 @@ Todo el frontend pasa por aquí; nunca se llama a FastAPI o Supabase directo des
 ### apps/web/src/features — lógica específica de página
 | Archivo | Descripción |
 |---|---|
-| journey/components/*.tsx | `FocusPicker` (selectores Foco y Comparar con), `JourneyFlow` (Gráfica 1 y `FocusKpis` del rediseño naawa), `JourneyDataValidationTables`, `JourneyHeatmapTable`, `JourneyInsights`, `TimeScrubber` — piezas de UI de la página Journey. `FocusBar`, `HeroSankey` y `JourneyKpiStrip` quedaron sin uso tras el rediseño. |
+| journey/components/*.tsx | `FocusPicker` (selectores Foco y Comparar con), `JourneyFlow` (Gráfica 1 y `FocusKpis` del rediseño naawa), `JourneyDataValidationTables`, `JourneyHeatmapTable`, `JourneyInsights` — piezas de UI de la página Journey. |
 | journey/data/README.md | Notas sobre el modelo de datos de Journey. |
 | journey/data/journeySchema.ts | Tipos/schema de la respuesta de Journey. |
 | journey/data/journeyDerived.ts | Cálculos derivados (deltas, índices) sobre datos de Journey. |
@@ -146,6 +146,8 @@ Todo el frontend pasa por aquí; nunca se llama a FastAPI o Supabase directo des
 | lib/types.ts | Tipos compartidos de dominio (Journey/Network/Tracking). |
 | lib/i18n.tsx | Idioma de la interfaz (es/en): `LanguageProvider`, `useLang()` → `t(es, en)`, `lang`, `locale`. Reexporta i18n-shared. |
 | lib/i18n-shared.ts | Parte del idioma usable en servidor: tipo `Lang`, cookie `bbs_lang`, `normalizeLang`, `pick`, `localeOf`. |
+| lib/server-messages.ts | Traduce mensajes que llegan del backend en un solo idioma (avisos de FastAPI/gateway, `statement timeout`, errores de Supabase Auth por `code`); un error desconocido se cambia por el genérico del llamador. |
+| lib/demographic-labels.ts | Etiqueta visible de los valores demográficos estandarizados (`Female` → «Mujer»); el valor que viaja en filtros no cambia. |
 | lib/supabase/config.ts | `isSupabaseAuthEnabled()` y config de Supabase para el cliente. |
 | lib/supabase/browser.ts | Cliente Supabase de navegador. |
 | utils/supabase/client.ts, server.ts, middleware.ts | Clientes Supabase por contexto (browser/server/middleware), vía `@supabase/ssr`. |

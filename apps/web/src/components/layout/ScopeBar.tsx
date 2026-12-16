@@ -5,12 +5,13 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import * as Popover from "@radix-ui/react-popover";
 import { useScope } from "./ScopeProvider";
 import { useLang, pick, type Lang } from "../../lib/i18n";
+import { genderLabel } from "../../lib/demographic-labels";
 
 type PanelKey = "brands" | "gender" | "nse" | "age" | "years";
 
-function summaryLabel(values: string[], fallback: string, lang: Lang) {
+function summaryLabel(values: string[], fallback: string, lang: Lang, labelOf?: (value: string) => string) {
   if (!values.length) return fallback;
-  if (values.length === 1) return values[0];
+  if (values.length === 1) return labelOf ? labelOf(values[0]) : values[0];
   return pick(lang, `${values.length} seleccionados`, `${values.length} selected`);
 }
 
@@ -167,10 +168,12 @@ function CheckList({
   values,
   selected,
   onToggle,
+  labelOf,
 }: {
   values: string[];
   selected: string[];
   onToggle: (value: string) => void;
+  labelOf?: (value: string) => string;
 }) {
   return (
     <div className="max-h-[320px] overflow-auto pr-1">
@@ -182,7 +185,7 @@ function CheckList({
             checked={selected.includes(value)}
             onChange={() => onToggle(value)}
           />
-          <span className="tabular-nums">{value}</span>
+          <span className="tabular-nums">{labelOf ? labelOf(value) : value}</span>
         </label>
       ))}
     </div>
@@ -480,7 +483,7 @@ export default function ScopeBar() {
 
           <PopoverField
             label={t("Género", "Gender")}
-            value={summaryLabel(scope.gender, allMasculine, lang)}
+            value={summaryLabel(scope.gender, allMasculine, lang, (value) => genderLabel(value, lang))}
             muted={!scope.gender.length}
             {...panelProps("gender")}
             panelClassName="w-[240px]"
@@ -497,6 +500,7 @@ export default function ScopeBar() {
               values={demographics.gender}
               selected={scope.gender}
               onToggle={(value) => toggleListValue("gender", value)}
+              labelOf={(value) => genderLabel(value, lang)}
             />
           </PopoverField>
 

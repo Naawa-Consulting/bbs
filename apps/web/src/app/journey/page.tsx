@@ -23,6 +23,8 @@ import FocusPicker from "../../features/journey/components/FocusPicker";
 import type { JourneyModel } from "../../features/journey/data/journeySchema";
 import { pctEs, pts, signedPts, stageName } from "../../features/journey/data/stageNames";
 import { pick, useLang, type Lang } from "../../lib/i18n";
+import { genderLabel } from "../../lib/demographic-labels";
+import { serverMessagePair } from "../../lib/server-messages";
 
 type TableRow = {
   [key: string]: unknown;
@@ -850,7 +852,9 @@ export default function JourneyPage() {
     : "";
   const scopeDescription = [
     scope.category || scope.subsector || scope.sector || t("Todos los sectores", "All sectors"),
-    scope.gender.length ? scope.gender.join(", ") : t("ambos géneros", "both genders"),
+    scope.gender.length
+      ? scope.gender.map((value) => genderLabel(value, lang)).join(", ")
+      : t("todos los géneros", "all genders"),
     scope.nse.length ? `NSE ${scope.nse.join(", ")}` : t("todos los NSE", "all NSE levels"),
     yearsText,
   ]
@@ -1039,9 +1043,10 @@ export default function JourneyPage() {
           return;
         if (!result.ok) {
           const message: StatusMessage =
-            result.data && typeof result.data === "object" && "detail" in result.data
-              ? String(result.data.detail)
-              : result.error || { es: "No se pudo cargar el benchmark global.", en: "Unable to load global benchmark." };
+            serverMessagePair(
+              result.data && typeof result.data === "object" && "detail" in result.data ? result.data.detail : result.error,
+              { es: "No se pudo cargar el benchmark global.", en: "Unable to load global benchmark." }
+            );
           setCoreMessage(message);
           return;
         }
@@ -1069,7 +1074,7 @@ export default function JourneyPage() {
           coreFingerprintRef.current !== globalFetchInputs.fingerprint
         )
           return;
-        setCoreMessage(error instanceof Error ? error.message : { es: "No se pudo cargar el benchmark global.", en: "Unable to load global benchmark." });
+        setCoreMessage(serverMessagePair(error instanceof Error ? error.message : null, { es: "No se pudo cargar el benchmark global.", en: "Unable to load global benchmark." }));
       })
       .finally(() => {
         if (
@@ -1116,9 +1121,10 @@ export default function JourneyPage() {
           return;
         if (!result.ok) {
           const message: StatusMessage =
-            result.data && typeof result.data === "object" && "detail" in result.data
-              ? String(result.data.detail)
-              : result.error || { es: "No se pudo cargar el benchmark de la selección.", en: "Unable to load selection benchmark." };
+            serverMessagePair(
+              result.data && typeof result.data === "object" && "detail" in result.data ? result.data.detail : result.error,
+              { es: "No se pudo cargar el benchmark de la selección.", en: "Unable to load selection benchmark." }
+            );
           setSelectionMessage(message);
           return;
         }
@@ -1142,7 +1148,7 @@ export default function JourneyPage() {
           selectionFingerprintRef.current !== fetchInputs.fingerprint
         )
           return;
-        setSelectionMessage(error instanceof Error ? error.message : { es: "No se pudo cargar el benchmark de la selección.", en: "Unable to load selection benchmark." });
+        setSelectionMessage(serverMessagePair(error instanceof Error ? error.message : null, { es: "No se pudo cargar el benchmark de la selección.", en: "Unable to load selection benchmark." }));
       })
       .finally(() => {
         if (
@@ -1190,9 +1196,10 @@ export default function JourneyPage() {
           return;
         if (!result.ok) {
           const message: StatusMessage =
-            result.data && typeof result.data === "object" && "detail" in result.data
-              ? String(result.data.detail)
-              : result.error || { es: "No se pudo cargar el detalle por marca.", en: "Unable to load brand detail." };
+            serverMessagePair(
+              result.data && typeof result.data === "object" && "detail" in result.data ? result.data.detail : result.error,
+              { es: "No se pudo cargar el detalle por marca.", en: "Unable to load brand detail." }
+            );
           setDetailMessage(message);
           return;
         }
@@ -1217,7 +1224,7 @@ export default function JourneyPage() {
           detailFingerprintRef.current !== fetchInputs.fingerprint
         )
           return;
-        setDetailMessage(error instanceof Error ? error.message : { es: "No se pudo cargar el detalle por marca.", en: "Unable to load brand detail." });
+        setDetailMessage(serverMessagePair(error instanceof Error ? error.message : null, { es: "No se pudo cargar el detalle por marca.", en: "Unable to load brand detail." }));
       })
       .finally(() => {
         if (

@@ -1,5 +1,6 @@
 import type { TrackingBrandMetricKey, TrackingSeriesModel, TrackingTouchpointMetricKey } from "../types";
 import { pick, type Lang } from "../../../lib/i18n";
+import { localizeServerNotice } from "../../../lib/server-messages";
 import { BRAND_METRIC_LABEL, ENTITY_NAMES, TP_METRIC_LABEL } from "../components/TrendsView";
 
 const BRAND_METRICS: TrackingBrandMetricKey[] = [
@@ -70,7 +71,7 @@ export async function exportTrackingXlsx(model: TrackingSeriesModel, lang: Lang)
     [pick(lang, "Periodos", "Periods"), model.periods.map((item) => item.label).join(", ")],
     [pick(lang, "Estudios considerados", "Studies considered"), (model.meta.studies_considered || []).join(", ")],
     [pick(lang, "Estudios usados", "Studies used"), (model.meta.studies_used || []).join(", ")],
-    [pick(lang, "Avisos", "Warnings"), (model.meta.warnings || []).join(" | ")],
+    [pick(lang, "Avisos", "Warnings"), (model.meta.warnings || []).map((w) => localizeServerNotice(lang, w)).join(" | ")],
     [pick(lang, "Exportado el", "Exported at"), new Date().toISOString()],
   ].map(([field, value]) => ({ [fieldKey]: field, [valueKey]: value }));
 

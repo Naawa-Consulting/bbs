@@ -503,6 +503,16 @@ export default function RadialNetworkView({
   const featuredShare = model.connections ? (model.featuredTotal / model.connections) * 100 : 0;
   const topTp = model.tpRanking[0];
   const topEntity = model.entityRanking[0];
+  // Empates en el primer lugar (pasa seguido: son conteos enteros). Se nombra al primero y se dice
+  // cuántos más empatan, en vez de elegir uno arbitrariamente por orden alfabético.
+  const topEntityTies = topEntity ? model.entityRanking.filter((e) => e.featured === topEntity.featured).length : 0;
+  const topEntityLabel = !topEntity
+    ? ""
+    : topEntityTies <= 1
+      ? topEntity.label
+      : topEntityTies === 2
+        ? t(`${topEntity.label} y ${model.entityRanking[1].label}`, `${topEntity.label} and ${model.entityRanking[1].label}`)
+        : t(`${topEntity.label} y ${topEntityTies - 1} más`, `${topEntity.label} and ${topEntityTies - 1} more`);
   const metricNoun = METRIC_NOUN[lang][metric];
   const connected = entity.feminine ? "conectadas" : "conectados";
   // Sustantivos de la entidad en el idioma activo (en español conservan género; en inglés no lo hay).
@@ -960,13 +970,21 @@ export default function RadialNetworkView({
           </div>
           <div className="flex flex-col gap-1.5 px-7 py-4">
             <span className="etiqueta text-[11px] text-borde">
-              {topEntity?.label} · {t(`${entity.singular} con más destacadas`, `${entity.en.singular} with the most featured`)}
+              {topEntityLabel} ·{" "}
+              {topEntityTies > 1
+                ? t(`empatan con más destacadas`, `tied for the most featured`)
+                : t(`${entity.singular} con más destacadas`, `${entity.en.singular} with the most featured`)}
             </span>
             <span className="text-4xl font-semibold leading-none tracking-[-0.02em] tabular-nums text-liquen">
               {fmtInt(topEntity?.featured ?? 0)}
             </span>
             <span className="font-serif text-sm leading-snug text-borde">
-              {t("touchpoints que pesan 20 % más en su mezcla que en la promedio.", "touchpoints that weigh 20% more in its mix than in the average.")}
+              {topEntityTies > 1
+                ? t(
+                    `touchpoints que pesan 20 % más en la mezcla de cada ${entity.singular} que en la promedio.`,
+                    `touchpoints that weigh 20% more in each ${entity.en.singular}'s mix than in the average.`
+                  )
+                : t("touchpoints que pesan 20 % más en su mezcla que en la promedio.", "touchpoints that weigh 20% more in its mix than in the average.")}
             </span>
           </div>
         </section>
