@@ -194,7 +194,7 @@ export default function TopNav() {
               type="button"
               onClick={handleLogout}
               disabled={loggingOut}
-              className="h-9 bg-grafito px-3.5 text-sm font-semibold text-liquen-claro transition-colors hover:text-white focus-visible:outline-liquen disabled:opacity-60"
+              className="h-9 border border-calor-3 bg-transparent px-3.5 text-sm font-medium text-humo transition-colors hover:bg-white/10 focus-visible:outline-liquen disabled:opacity-60"
             >
               {loggingOut ? t("Cerrando sesión…", "Signing out…") : t("Cerrar sesión", "Sign out")}
             </button>
@@ -203,7 +203,7 @@ export default function TopNav() {
               type="button"
               aria-label={t("Cuenta", "Account")}
               title={t("Cuenta", "Account")}
-              className="h-9 w-9 bg-grafito text-[13px] font-semibold text-liquen-claro transition-colors hover:text-white focus-visible:outline-liquen"
+              className="h-9 w-9 border border-calor-3 bg-transparent text-[13px] font-semibold text-humo transition-colors hover:bg-white/10 focus-visible:outline-liquen"
             >
               U
             </button>

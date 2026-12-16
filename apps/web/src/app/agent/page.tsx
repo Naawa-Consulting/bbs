@@ -527,7 +527,7 @@ export default function AgentPage() {
           {messages.map((msg) => {
             if (msg.role === "user") {
               return (
-                <div key={msg.id} className="max-w-[620px] self-end bg-[#F0F0EC] px-[18px] py-3.5">
+                <div key={msg.id} className="max-w-[620px] self-end bg-humo px-[18px] py-3.5">
                   <p className="m-0 whitespace-pre-wrap font-serif text-[17px] leading-[1.6] text-tinta">{msg.content}</p>
                 </div>
               );
@@ -546,7 +546,7 @@ export default function AgentPage() {
           })}
           {sending ? (
             <div className="flex items-start gap-4">
-              <img src="/brand/naawa-logo.svg" alt="" width={28} height={9} className="mt-2 block h-auto w-7 shrink-0 opacity-60" />
+              <img src="/brand/naawa-logo.svg" alt="" width={28} height={9} className="mt-2 block h-auto w-7 shrink-0" />
               <div className="flex items-center gap-2 font-serif text-[17px] text-gris">
                 <span>{pendingLabels[pendingLabelIndex]}</span>
                 <span className="inline-flex items-center gap-1" aria-hidden="true">

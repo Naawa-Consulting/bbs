@@ -57,23 +57,6 @@ _(vacío — mover aquí lo que se esté trabajando)_
 - **Tipo:** deuda · **Origen:** 2026-09-01
 - Hoy aparece como 500. Mismo patrón que `_retry_storage`. Solo afecta al modo `legacy`.
 
-### [B-008] Taxonomía de «Pharma Retail» en dos sectores
-- **Tipo:** bug (datos) · **Origen:** 2026-12-02
-- Hay marcas de ese subsector clasificadas en dos sectores distintos.
-
-### [B-009] Densidad de destacadas en Network, modo por marca
-- **Tipo:** decisión · **Origen:** 2026-12-02 (cont. 5)
-- 1,402 de 3,862 conexiones destacadas (36 %). Opciones: subir el umbral en modo marca (p. ej. 150) o
-  marcar solo los 3 touchpoints más distintivos por marca.
-
-### [B-011] Favicon y monograma BBS en SVG
-- **Tipo:** mejora · **Origen:** fase 1 del rediseño · 2026-11-27
-
-### [B-012] Detalles menores de la auditoría de marca
-- **Tipo:** decisión · **Origen:** 2026-12-02 (cont. 11)
-- Monograma en `naawa-logo.svg`, opacidad sobre el monograma en el Agente, `font-mono` en «Cómo leerla»,
-  velos blancos, botones de relleno (Ayuda, cuenta «U»), burbuja del usuario en #F0F0EC.
-
 ### [B-015] 73 alertas de Dependabot
 - **Tipo:** deuda · **Origen:** 2026-12-02
 - Revisar cuáles afectan a producción (web en Vercel) y actualizar.
@@ -81,6 +64,8 @@ _(vacío — mover aquí lo que se esté trabajando)_
 ### [B-016] Orden determinista en `bbs_network`
 - **Tipo:** deuda · **Origen:** 2026-09-02
 - Serializa sus arrays sin orden fijo; impide comparar respuestas por hash.
+- De paso: sus nodos de marca toman sector/subsector/categoría con `max()` por separado (combinaciones que
+  no existen); el gateway ya lo corrige (B-008), pero conviene resolverlo en el SQL.
 
 ### [B-017] Caché y observabilidad del backend
 - **Tipo:** deuda · **Origen:** backlog de optimización del README
@@ -115,6 +100,12 @@ _(vacío — mover aquí lo que se esté trabajando)_
   fijar contraseña (`app/auth/reset`) y el callback acepta `invite` y `recovery`
   (`app/auth/callback/route.ts`). Falta la invitación desde Admin, el cambio de contraseña con sesión
   iniciada y revisar todo de extremo a extremo (correos de Supabase, bilingüe, estilo naawa).
+- **Decidido (2026-12-16):** plataforma en `bbs.naawaconsulting.com` (Vercel); correos desde
+  `noreply@bbs.naawaconsulting.com` vía Resend como SMTP de Supabase, respuestas a `hello@naawaconsulting.com`.
+  El DNS está en Cloudflare y el correo del dominio raíz en Microsoft 365 (el subdominio no toca su SPF).
+  La invitación desde Admin ya existe (`api/admin/users` POST); falta: SMTP + plantillas bilingües con
+  enlace `token_hash`, idioma en la invitación, cambio de contraseña con sesión iniciada y prueba completa.
+  Toca al usuario: dominio en Resend + registros en Cloudflare, dominio en Vercel, clave SMTP y URLs en Supabase.
 - **Hecho cuando:** un admin invita a alguien desde `/admin`; el invitado recibe el correo, fija su
   contraseña y entra; cualquier usuario puede cambiar su contraseña y recuperarla si la olvida.
 

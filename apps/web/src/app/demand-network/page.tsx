@@ -989,6 +989,7 @@ export default function DemandNetworkPage() {
             entity={radial.entity}
             highlightSector={highlightSector}
             linkMode={radialLinkMode}
+            maxFeaturedPerEntity={brandsMode === "enable" ? 3 : null}
             source={sourceText}
           />
         )}

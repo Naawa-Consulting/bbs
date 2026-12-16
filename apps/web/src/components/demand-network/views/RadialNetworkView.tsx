@@ -141,6 +141,11 @@ export type RadialNetworkViewProps = {
   entity: RadialEntity;
   highlightSector: string | null;
   linkMode?: RadialLinkMode;
+  /**
+   * Máximo de destacadas por entidad (B-009): en modo por marca, solo sus N touchpoints más distintivos
+   * (los de mayor índice sobre el umbral). null = sin límite.
+   */
+  maxFeaturedPerEntity?: number | null;
   /** Texto de la fuente al pie del panel. */
   source: string;
 };
@@ -152,6 +157,7 @@ export default function RadialNetworkView({
   entity,
   highlightSector,
   linkMode = "featured",
+  maxFeaturedPerEntity = null,
   source,
 }: RadialNetworkViewProps) {
   const { t, lang, locale } = useLang();
@@ -379,6 +385,19 @@ export default function RadialNetworkView({
       .filter((p): p is NonNullable<typeof p> => Boolean(p))
       .sort((a, b) => a.value - b.value);
 
+    if (maxFeaturedPerEntity !== null) {
+      const byEntity = new Map<string, typeof paths>();
+      for (const p of paths) {
+        if (!p.featured) continue;
+        const list = byEntity.get(p.entity) ?? [];
+        list.push(p);
+        byEntity.set(p.entity, list);
+      }
+      for (const list of byEntity.values()) {
+        list.sort((a, b) => b.index - a.index).slice(maxFeaturedPerEntity).forEach((p) => (p.featured = false));
+      }
+    }
+
     const sectors = Array.from(new Set(entities.map((e) => e.sector).filter((s): s is string => Boolean(s))));
     const featuredCount = new Map<string, number>();
     for (const p of paths) {
@@ -414,7 +433,7 @@ export default function RadialNetworkView({
       mediaTypesCount: presentTypes.filter((type) => type !== "Otros").length,
       connections: paths.length,
     };
-  }, [links, metric, nodes]);
+  }, [links, metric, nodes, maxFeaturedPerEntity]);
 
   const highlight = highlightSector && model.sectors.includes(highlightSector) ? highlightSector : null;
   const highlightCount = highlight ? model.paths.filter((p) => p.sector === highlight).length : 0;
@@ -595,7 +614,7 @@ export default function RadialNetworkView({
                   {activeTop.map((item, i) => (
                     <li key={item.label} className="flex items-baseline justify-between gap-3 text-[15px]">
                       <span className="truncate">
-                        <span className="mr-2 font-mono text-xs text-liquen">{String(i + 1).padStart(2, "0")}</span>
+                        <span className="mr-2 font-semibold text-xs tabular-nums text-liquen">{String(i + 1).padStart(2, "0")}</span>
                         {item.label}
                       </span>
                       <span
@@ -630,7 +649,7 @@ export default function RadialNetworkView({
                     {activeFeaturedTop.map((item, i) => (
                       <li key={item.label} className="flex items-baseline justify-between gap-3 text-[15px]">
                         <span className="truncate">
-                          <span className="mr-2 font-mono text-xs text-liquen">{String(i + 1).padStart(2, "0")}</span>
+                          <span className="mr-2 font-semibold text-xs tabular-nums text-liquen">{String(i + 1).padStart(2, "0")}</span>
                           {item.label}
                         </span>
                         <span className="shrink-0 font-semibold tabular-nums text-liquen">{Math.round(item.index)}</span>
@@ -664,7 +683,9 @@ export default function RadialNetworkView({
                       `On the left, each dot is ${entity.en.description}.`,
                       `On the right, touchpoints by media type. Bigger dot, higher average ${metricNoun}.`,
                       featuredMode
-                        ? `In green, touchpoints that weigh 20% more in the ${entity.en.singular}'s mix than in the average mix. More intense, bigger difference.`
+                        ? `In green, touchpoints that weigh 20% more in the ${entity.en.singular}'s mix than in the average mix${
+                            maxFeaturedPerEntity !== null ? ` (up to ${maxFeaturedPerEntity} per ${entity.en.singular}, the most distinctive)` : ""
+                          }. More intense, bigger difference.`
                         : `Each line links a ${entity.en.singular} to a touchpoint ${entity.en.singular === "brand" ? "where it is recalled" : "where its brands are recalled"}. More intense, more ${metricNoun}.`,
                       `Select a dot and those on the other side resize by their ${metricNoun} with it; featured ones in green.`,
                     ]
@@ -672,13 +693,17 @@ export default function RadialNetworkView({
                       `A la izquierda, cada punto es ${entity.description}.`,
                       `A la derecha, los touchpoints por tipo de medio. Punto más grande, más ${metricNoun} promedio.`,
                       featuredMode
-                        ? `En verde, los touchpoints que pesan 20 % más en la mezcla de ${entity.feminine ? "la" : "el"} ${entity.singular} que en la mezcla promedio. Más intensa, más diferencia.`
+                        ? `En verde, los touchpoints que pesan 20 % más en la mezcla de ${entity.feminine ? "la" : "el"} ${entity.singular} que en la mezcla promedio${
+                            maxFeaturedPerEntity !== null
+                              ? ` (hasta ${maxFeaturedPerEntity} por ${entity.singular}, los más distintivos)`
+                              : ""
+                          }. Más intensa, más diferencia.`
                         : `Cada línea une ${entity.feminine ? "una" : "un"} ${entity.singular} con un touchpoint ${entity.singular === "marca" ? "donde la recuerdan" : "donde recuerdan sus marcas"}. Más intensa, más ${metricNoun}.`,
                       `Al elegir un punto, los del otro lado cambian de tamaño según su ${metricNoun} con él; en verde, los destacados.`,
                     ]
                 ).map((text, i) => (
                   <div key={text} className="grid grid-cols-[28px_minmax(0,1fr)] gap-x-2">
-                    <span className="font-mono text-[13px] text-liquen">{String(i + 1).padStart(2, "0")}</span>
+                    <span className="font-semibold text-[13px] tabular-nums text-liquen">{String(i + 1).padStart(2, "0")}</span>
                     <span className="font-serif text-sm leading-snug text-humo">{text}</span>
                   </div>
                 ))}
@@ -975,8 +1000,12 @@ export default function RadialNetworkView({
             </span>
             <span className="font-serif text-sm leading-snug text-borde">
               {t(
-                `${fmtInt(model.featuredTotal)} de ${fmtInt(model.connections)} conexiones: el touchpoint pesa 20 % más en la mezcla ${entity.feminine ? "de la" : "del"} ${entity.singular} que en la mezcla promedio.`,
-                `${fmtInt(model.featuredTotal)} of ${fmtInt(model.connections)} connections: the touchpoint weighs 20% more in the ${entity.en.singular}'s mix than in the average mix.`
+                `${fmtInt(model.featuredTotal)} de ${fmtInt(model.connections)} conexiones: el touchpoint pesa 20 % más en la mezcla ${entity.feminine ? "de la" : "del"} ${entity.singular} que en la mezcla promedio${
+                  maxFeaturedPerEntity !== null ? `; hasta ${maxFeaturedPerEntity} por ${entity.singular}` : ""
+                }.`,
+                `${fmtInt(model.featuredTotal)} of ${fmtInt(model.connections)} connections: the touchpoint weighs 20% more in the ${entity.en.singular}'s mix than in the average mix${
+                  maxFeaturedPerEntity !== null ? `; up to ${maxFeaturedPerEntity} per ${entity.en.singular}` : ""
+                }.`
               )}
             </span>
           </div>

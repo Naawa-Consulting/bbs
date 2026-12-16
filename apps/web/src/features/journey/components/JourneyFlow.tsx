@@ -439,7 +439,7 @@ function MiniFlow({
       }`}
     >
       <span className="flex w-full items-baseline gap-2">
-        <span className="font-mono text-xs text-marca">{String(rank).padStart(2, "0")}</span>
+        <span className="font-semibold text-xs tabular-nums text-marca">{String(rank).padStart(2, "0")}</span>
         <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
           {entity.name}
           {isSmallBase(entity.base) ? <span title={baseLine(entity.base!, lang)}> {SMALL_BASE_MARK}</span> : null}

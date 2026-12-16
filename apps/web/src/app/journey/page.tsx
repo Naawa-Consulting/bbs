@@ -131,7 +131,7 @@ const toFlowEntity = (
 
 function UpdatingOverlay({ label }: { label: string }) {
   return (
-    <div className="pointer-events-none absolute inset-0 z-20 flex items-start justify-end bg-white/50 p-4">
+    <div className="pointer-events-none absolute inset-0 z-20 flex items-start justify-end bg-papel/60 p-4">
       <span className="border border-borde bg-papel px-3 py-1.5 text-xs font-medium text-marca">{label}</span>
     </div>
   );

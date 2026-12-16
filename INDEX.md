@@ -33,6 +33,7 @@ estructura.
 | next.config.js | Rewrites `/analytics/*`, `/filters/*`, `/network` → `/api/*` (desacopla frontend del data source activo). |
 | tsconfig.json | TS strict mode, paths de Next. |
 | tailwind.config.js / postcss.config.js | Configuración de Tailwind: tokens del rediseño naawa (colores, fuentes, radios y sombras en cero). |
+| public/brand/bbs-monogram.svg | Monograma «BBS» vectorizado (League Spartan 700, tracking −0.04 em, Tinta), B-011. |
 | public/brand/naawa-logo.svg | Logo de naawa para el pie («un producto naawa»), tomado del lienzo de diseño. |
 | README.md | Notas propias del paquete web (setup rápido). |
 
@@ -40,6 +41,7 @@ estructura.
 | Archivo | Descripción |
 |---|---|
 | layout.tsx | Layout raíz (envuelve `AppShell`). |
+| icon.svg | Favicon: «BBS» en blanco sobre Verde Marca (Next lo sirve como `/icon.svg`), B-011. |
 | page.tsx | Redirige `/` → `/journey`. |
 | globals.css | Estilos globales Tailwind. |
 | journey/page.tsx | Página Journey (funnel, benchmarks, heatmap). |

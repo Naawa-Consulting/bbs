@@ -148,7 +148,7 @@ export default function FocusPicker({
                         isSelected ? "bg-niebla font-semibold" : "hover:bg-humo"
                       }`}
                     >
-                      <span className="w-5 shrink-0 font-mono text-xs text-marca">
+                      <span className="w-5 shrink-0 font-semibold text-xs tabular-nums text-marca">
                         {option.rank ? String(option.rank).padStart(2, "0") : ""}
                       </span>
                       <span className="min-w-0 flex-1 truncate">
