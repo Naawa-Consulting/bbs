@@ -262,7 +262,12 @@ export function collapseTrackingBrands(payload: unknown, categoryLabel: string |
       }
       metrics[metric] = { values, deltas };
     }
-    next.entity_rows = rows.length ? [{ entity: categoryLabel || "Benchmark", metrics }] : [];
+    // Base de la categoría (B-003): la población de los estudios del periodo, que agrega el gateway.
+    const meta = (series.meta && typeof series.meta === "object" ? series.meta : {}) as Row;
+    const periodBases = meta.period_bases && typeof meta.period_bases === "object" ? meta.period_bases : null;
+    next.entity_rows = rows.length
+      ? [{ entity: categoryLabel || "Benchmark", metrics, ...(periodBases ? { bases: periodBases } : {}) }]
+      : [];
     next.resolved_breakdown = "category";
     next.entity_label = "Categoría comercial";
   }

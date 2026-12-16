@@ -47,6 +47,8 @@ export type TrackingTouchpointRow = {
 export type TrackingEntityRow = {
   entity: string;
   metrics: Record<TrackingBrandMetricKey, TrackingSeriesMetric>;
+  /** Personas en la base por periodo (B-003; la agrega el gateway). Ausente = no se sabe. */
+  bases?: Record<string, number>;
 };
 
 export type TrackingSecondaryRow = {
@@ -69,6 +71,8 @@ export type TrackingSeriesModel = {
   metric_meta_touchpoint: Record<TrackingTouchpointMetricKey, TrackingMetricMeta>;
   meta: {
     warnings?: string[];
+    /** Población de los estudios de cada periodo (B-003): base del recall por touchpoint. */
+    period_bases?: Record<string, number>;
     studies_considered?: string[];
     studies_used?: string[];
     studies_with_data?: string[];

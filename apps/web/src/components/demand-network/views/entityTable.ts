@@ -1,4 +1,4 @@
-import { buildAggregatedLinks, getMetricValue } from "./helpers";
+import { buildAggregatedLinks, getLinkBase, getMetricValue } from "./helpers";
 import type { DNLink, DNMetric, DNNode } from "./types";
 
 export type EntityRow = {
@@ -7,6 +7,8 @@ export type EntityRow = {
   sector: string | null;
   /** Valor de la métrica (0..1) por id de touchpoint. */
   values: Map<string, number>;
+  /** Personas detrás de cada valor (B-003), por id de touchpoint; ausente = no se sabe. */
+  bases: Map<string, number>;
   total: number;
 };
 
@@ -31,10 +33,12 @@ export function buildEntityTable(nodes: DNNode[], links: DNLink[], metric: DNMet
 
     let row = rowsById.get(entity.id);
     if (!row) {
-      row = { id: entity.id, label: entity.label, sector: entity.sector ?? null, values: new Map(), total: 0 };
+      row = { id: entity.id, label: entity.label, sector: entity.sector ?? null, values: new Map(), bases: new Map(), total: 0 };
       rowsById.set(entity.id, row);
     }
     row.values.set(tp.id, value);
+    const base = getLinkBase(link, metric);
+    if (base !== null) row.bases.set(tp.id, base);
     row.total += value;
 
     let col = colsById.get(tp.id);

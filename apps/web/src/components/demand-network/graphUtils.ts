@@ -6,6 +6,9 @@ export type AggregatableLink = {
   type: string;
   weight?: number | null;
   n_base?: number | null;
+  /** Personas en la base (B-003); se suman al agregar. */
+  n_people?: number | null;
+  n_recall?: number | null;
   w_recall_raw?: number | null;
   w_consideration_raw?: number | null;
   w_purchase_raw?: number | null;
@@ -62,6 +65,8 @@ const deriveConsiderationGivenRecall = (link: AggregatableLink) => {
 type Accumulator = {
   link: AggregatableLink;
   baseNSum: number;
+  people: number | null;
+  recallers: number | null;
   studies: Set<string>;
   weighted: Record<MetricKey, { sum: number; weight: number }>;
 };
@@ -75,6 +80,8 @@ export const aggregateLinks = (rawLinks: AggregatableLink[]): AggregatedLink[] =
       buckets.set(key, {
         link: { ...link, colorMeta: link.colorMeta ? { ...link.colorMeta } : null },
         baseNSum: 0,
+        people: null,
+        recallers: null,
         studies: new Set<string>(),
         weighted: {
           w_recall_raw: { sum: 0, weight: 0 },
@@ -88,6 +95,10 @@ export const aggregateLinks = (rawLinks: AggregatableLink[]): AggregatedLink[] =
     const baseN = asFinite(link.n_base);
     const weight = baseN && baseN > 0 ? baseN : 1;
     bucket.baseNSum += weight;
+    const people = asFinite(link.n_people);
+    const recallers = asFinite(link.n_recall);
+    if (people !== null) bucket.people = (bucket.people ?? 0) + people;
+    if (recallers !== null) bucket.recallers = (bucket.recallers ?? 0) + recallers;
 
     const studyId = link.colorMeta?.study_id;
     if (typeof studyId === "string" && studyId.length > 0) {
@@ -127,6 +138,8 @@ export const aggregateLinks = (rawLinks: AggregatableLink[]): AggregatedLink[] =
       ...bucket.link,
       weight: asFinite(bucket.link.weight) ?? metricValue("w_recall_raw") ?? 0,
       n_base: bucket.baseNSum,
+      n_people: bucket.people,
+      n_recall: bucket.recallers,
       countStudies: Math.max(1, bucket.studies.size),
       metrics: {
         recall,

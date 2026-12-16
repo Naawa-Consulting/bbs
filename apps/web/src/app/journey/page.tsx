@@ -18,7 +18,7 @@ import JourneyInsights from "../../features/journey/components/JourneyInsights";
 import JourneyHeatmapTable from "../../features/journey/components/JourneyHeatmapTable";
 import { generateJourneyInsights } from "../../features/journey/insights/generateJourneyInsights";
 import type { JourneyInsight } from "../../features/journey/insights/generateJourneyInsights";
-import { buildJourneyHeatmap } from "../../features/journey/heatmap/buildJourneyHeatmap";
+import { journeySamples, buildJourneyHeatmap } from "../../features/journey/heatmap/buildJourneyHeatmap";
 import FocusPicker from "../../features/journey/components/FocusPicker";
 import type { JourneyModel } from "../../features/journey/data/journeySchema";
 import { pctEs, pts, signedPts, stageName } from "../../features/journey/data/stageNames";
@@ -114,7 +114,8 @@ const toFlowEntity = (
     csat: { value: number | null };
     nps: { value: number | null };
   },
-  index: number | null | undefined
+  index: number | null | undefined,
+  base: number | null = null
 ): FlowEntity => ({
   key,
   name,
@@ -125,6 +126,7 @@ const toFlowEntity = (
   csat: toUnit(aggregate.csat.value),
   nps: toUnit(aggregate.nps.value),
   index: typeof index === "number" && Number.isFinite(index) ? index : null,
+  base: typeof base === "number" && base > 0 ? base : null,
 });
 
 function UpdatingOverlay({ label }: { label: string }) {
@@ -747,7 +749,8 @@ export default function JourneyPage() {
         SELECTION_BENCH_KEY,
         selectionBenchName,
         selectionJourneyModel.benchmarkStageAggregates,
-        selectionJourneyModel.benchmarkJourneyIndex.value
+        selectionJourneyModel.benchmarkJourneyIndex.value,
+        computeModelSampleN(selectionJourneyModel)
       ),
     [selectionBenchName, selectionJourneyModel]
   );
@@ -757,7 +760,8 @@ export default function JourneyPage() {
         GLOBAL_BENCH_KEY,
         globalBenchName,
         globalBenchmarkJourneyModel.benchmarkStageAggregates,
-        globalBenchmarkJourneyModel.benchmarkJourneyIndex.value
+        globalBenchmarkJourneyModel.benchmarkJourneyIndex.value,
+        computeModelSampleN(globalBenchmarkJourneyModel)
       ),
     [globalBenchName, globalBenchmarkJourneyModel]
   );
@@ -766,9 +770,18 @@ export default function JourneyPage() {
   const flowCandidates = useMemo<FlowEntity[]>(() => {
     const model = brandsEnabled ? journeyModel : nonBrandJourneyModel;
     const allowed = brandsEnabled && selectedBrands.length ? new Set(selectedBrands) : null;
+    const { brandSampleByName } = journeySamples(model);
     return model.brandStageAggregates
       .filter((brand) => !allowed || allowed.has(brand.brandName))
-      .map((brand) => toFlowEntity(brand.key, brand.brandName, brand, model.journeyIndexByBrand[brand.key]?.value))
+      .map((brand) =>
+        toFlowEntity(
+          brand.key,
+          brand.brandName,
+          brand,
+          model.journeyIndexByBrand[brand.key]?.value,
+          brandSampleByName.get(brand.brandName) ?? null
+        )
+      )
       .sort(
         (a, b) =>
           (b.index ?? Number.NEGATIVE_INFINITY) - (a.index ?? Number.NEGATIVE_INFINITY) ||

@@ -20,6 +20,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { useLang } from "../../../lib/i18n";
+import { baseLine, isSmallBase, SMALL_BASE_MARK } from "../../../lib/sample-size";
+import { getLinkBase } from "./helpers";
 import { MEDIA_TYPE_ORDER, mediaTypeLabel, mediaTypeOf, type MediaType } from "../mediaTypes";
 import { METRIC_NOUN } from "./NetworkFigure";
 
@@ -49,6 +51,9 @@ export type RadialLink = {
   w_purchase_raw?: number | null;
   /** Peso de la conexión (filas de estudio detrás del valor). No es una base de respondentes. */
   n_base?: number | null;
+  /** Personas en la base (B-003): de la marca (recall) y de quienes la recuerdan ahí (consideración/compra). */
+  n_people?: number | null;
+  n_recall?: number | null;
 };
 
 export type RadialMetric = "recall" | "consideration" | "purchase";
@@ -366,6 +371,7 @@ export default function RadialNetworkView({
           entity: link.target,
           sector: left.sector ?? null,
           value,
+          base: getLinkBase(link, metric),
           d: `M${r1(b.x)} ${r1(b.y)} C${r1(c1.x)} ${r1(c1.y)} ${r1(c2.x)} ${r1(c2.y)} ${r1(t.x)} ${r1(t.y)}`,
           opacity: r1((0.05 + 0.4 * Math.pow(value / maxValue, 0.7)) * 100) / 100,
         };
@@ -420,7 +426,7 @@ export default function RadialNetworkView({
     .slice()
     .sort((a, b) => b.value - a.value)
     .slice(0, 3)
-    .map((p) => ({ label: model.nodeById.get(otherSide(p))?.label ?? "", value: p.value }));
+    .map((p) => ({ label: model.nodeById.get(otherSide(p))?.label ?? "", value: p.value, base: p.base }));
   const activeFeatured = activePaths.filter((p) => p.featured).sort((a, b) => b.index - a.index);
   const activeFeaturedTop = activeFeatured
     .slice(0, 3)
@@ -592,7 +598,13 @@ export default function RadialNetworkView({
                         <span className="mr-2 font-mono text-xs text-liquen">{String(i + 1).padStart(2, "0")}</span>
                         {item.label}
                       </span>
-                      <span className="shrink-0 font-semibold tabular-nums text-white">{(item.value * 100).toFixed(1)}%</span>
+                      <span
+                        className="shrink-0 font-semibold tabular-nums text-white"
+                        title={item.base != null ? baseLine(item.base, lang) : undefined}
+                      >
+                        {(item.value * 100).toFixed(1)}%
+                        {isSmallBase(item.base) ? <span className="ml-0.5 text-xs">{SMALL_BASE_MARK}</span> : null}
+                      </span>
                     </li>
                   ))}
                 </ol>

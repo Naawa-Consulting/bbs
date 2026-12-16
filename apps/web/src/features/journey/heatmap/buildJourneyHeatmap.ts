@@ -38,6 +38,11 @@ export type HeatmapCell = {
   coverageStudies: number;
   totalStudies: number;
   coverageSample: number;
+  /**
+   * Personas detrás de la cifra (B-003). Etapas, CSAT, NPS e índice: la base de la fila. Conversión
+   * A → B: quienes llegaron a A (base × valor de A), porque la conversión se calcula sobre ellos.
+   */
+  effectiveBase: number | null;
   missing: boolean;
   anomalyFlag?: boolean;
   excludedFromIndex?: boolean;
@@ -79,15 +84,14 @@ const convVal = (brand: JourneyBrandAggregate, fromStage: JourneyStage, toStage:
 const isAdAwarenessStage = (stage: JourneyStage) => stage === "Ad Awareness";
 
 
-export function buildJourneyHeatmap(
-  model: JourneyModel,
-  selectedBrands: string[],
-  maxBrands = 10,
-  options?: BuildJourneyHeatmapOptions
-): JourneyHeatmapMatrix {
-  const lang: Lang = options?.lang ?? "es";
-  const stageLabel = (stage: JourneyStage) => stageName(stage, lang);
-  const totalStudies = new Set(model.rows.map((row) => row.studyId)).size;
+/**
+ * Muestra por estudio y por fila (marca o nivel). Una fila medida en varias olas suma sus estudios;
+ * filas repetidas en el mismo estudio cuentan una vez (el máximo).
+ */
+export function journeySamples(model: JourneyModel): {
+  studySampleById: Map<string, number>;
+  brandSampleByName: Map<string, number>;
+} {
   const studySampleById = new Map<string, number>();
   // Per brand, per study: dedupe multiple rows for the same (brand, study) pair by
   // taking the max, same as studySampleById above — then sum across studies so a
@@ -114,6 +118,19 @@ export function buildJourneyHeatmap(
     const total = Array.from(byStudy.values()).reduce((sum, n) => sum + n, 0);
     brandSampleByName.set(brandName, total);
   }
+  return { studySampleById, brandSampleByName };
+}
+
+export function buildJourneyHeatmap(
+  model: JourneyModel,
+  selectedBrands: string[],
+  maxBrands = 10,
+  options?: BuildJourneyHeatmapOptions
+): JourneyHeatmapMatrix {
+  const lang: Lang = options?.lang ?? "es";
+  const stageLabel = (stage: JourneyStage) => stageName(stage, lang);
+  const totalStudies = new Set(model.rows.map((row) => row.studyId)).size;
+  const { studySampleById, brandSampleByName } = journeySamples(model);
   const selectionSampleN = Array.from(studySampleById.values()).reduce((sum, n) => sum + n, 0);
   const selected = model.brandStageAggregates.filter(
     (item) => selectedBrands.length === 0 || selectedBrands.includes(item.brandName)
@@ -193,6 +210,7 @@ export function buildJourneyHeatmap(
           coverageStudies: stage?.stageCoverageStudies ?? 0,
           totalStudies,
           coverageSample: benchmarkSampleN,
+          effectiveBase: null,
           missing: stage?.value == null,
           anomalyFlag: false,
           excludedFromIndex: false,
@@ -208,6 +226,7 @@ export function buildJourneyHeatmap(
           coverageStudies: link?.linkCoverageStudies ?? 0,
           totalStudies,
           coverageSample: benchmarkSampleN,
+          effectiveBase: null,
           missing: link?.conversion == null,
           anomalyFlag: link?.anomalyFlag ?? false,
           excludedFromIndex: link?.excludedFromIndex ?? false,
@@ -222,6 +241,7 @@ export function buildJourneyHeatmap(
           coverageStudies: journeyIndex.studiesCovered,
           totalStudies,
           coverageSample: benchmarkSampleN,
+          effectiveBase: null,
           missing: journeyIndex.value == null,
           anomalyFlag: false,
           excludedFromIndex: false,
@@ -234,6 +254,7 @@ export function buildJourneyHeatmap(
           coverageStudies: stageMap.get("Brand Satisfaction")?.stageCoverageStudies ?? 0,
           totalStudies,
           coverageSample: benchmarkSampleN,
+          effectiveBase: null,
           missing: aggregate.csat.value == null,
           anomalyFlag: false,
           excludedFromIndex: false,
@@ -246,6 +267,7 @@ export function buildJourneyHeatmap(
           coverageStudies: stageMap.get("Brand Recommendation")?.stageCoverageStudies ?? 0,
           totalStudies,
           coverageSample: benchmarkSampleN,
+          effectiveBase: null,
           missing: aggregate.nps.value == null,
           anomalyFlag: false,
           excludedFromIndex: false,
@@ -289,6 +311,7 @@ export function buildJourneyHeatmap(
           coverageStudies: val?.stageCoverageStudies ?? 0,
           totalStudies,
           coverageSample: brandSampleByName.get(brand.brandName) ?? 0,
+          effectiveBase: null,
           missing: value == null,
           anomalyFlag: false,
           excludedFromIndex: false,
@@ -307,6 +330,7 @@ export function buildJourneyHeatmap(
           coverageStudies: val?.linkCoverageStudies ?? 0,
           totalStudies,
           coverageSample: brandSampleByName.get(brand.brandName) ?? 0,
+          effectiveBase: null,
           missing: value == null,
           anomalyFlag: val?.anomalyFlag ?? false,
           excludedFromIndex: val?.excludedFromIndex ?? false,
@@ -325,6 +349,7 @@ export function buildJourneyHeatmap(
           coverageStudies: indexEntry?.studiesCovered ?? 0,
           totalStudies,
           coverageSample: brandSampleByName.get(brand.brandName) ?? 0,
+          effectiveBase: null,
           missing: value == null,
           anomalyFlag: false,
           excludedFromIndex: false,
@@ -339,6 +364,7 @@ export function buildJourneyHeatmap(
           coverageStudies: stageVal(brand, "Brand Satisfaction")?.stageCoverageStudies ?? 0,
           totalStudies,
           coverageSample: brandSampleByName.get(brand.brandName) ?? 0,
+          effectiveBase: null,
           missing: value == null,
           anomalyFlag: false,
           excludedFromIndex: false,
@@ -353,6 +379,7 @@ export function buildJourneyHeatmap(
           coverageStudies: stageVal(brand, "Brand Recommendation")?.stageCoverageStudies ?? 0,
           totalStudies,
           coverageSample: brandSampleByName.get(brand.brandName) ?? 0,
+          effectiveBase: null,
           missing: value == null,
           anomalyFlag: false,
           excludedFromIndex: false,
@@ -365,6 +392,20 @@ export function buildJourneyHeatmap(
       isBenchmark: false,
       cells,
     });
+  }
+
+  for (const row of rows) {
+    for (const col of columns) {
+      const cell = row.cells[col.key];
+      if (!cell) continue;
+      const base = cell.coverageSample > 0 ? cell.coverageSample : null;
+      if (col.group !== "conversion") {
+        cell.effectiveBase = base;
+        continue;
+      }
+      const fromValue = row.cells[`stage:${col.fromStage}`]?.value;
+      cell.effectiveBase = base != null && typeof fromValue === "number" ? base * fromValue : null;
+    }
   }
 
   return {

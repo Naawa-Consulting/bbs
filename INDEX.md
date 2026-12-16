@@ -2,7 +2,7 @@
 
 Mapa completo de carpetas y archivos del proyecto. Se actualiza en automático — ver protocolo en [CLAUDE.md](CLAUDE.md).
 
-**Última actualización:** 2026-12-15
+**Última actualización:** 2026-12-16
 
 **Excluidos de este índice:** `node_modules/`, `.next/`, `.venv/`, `__pycache__/`, `.pytest_cache/`,
 `*.pyc`, `apps/web/tsconfig.tsbuildinfo`, archivos `.env*`. La carpeta **`data/`** completa está
@@ -65,6 +65,7 @@ Todo el frontend pasa por aquí; nunca se llama a FastAPI o Supabase directo des
 | `_lib/study-alias.ts` | Alias opacos de estudio (`st_<hmac>`): `studyAlias`, traducción alias → ID real y reemplazo profundo en respuestas (B-023). |
 | `_lib/market-lens.ts` | Deriva/resuelve el "market lens" (sector/subsector/categoría normalizados) de una request. |
 | `_lib/market-filter-scope.ts` | Aplica el market lens como filtro de `study_id`s contra el catálogo. |
+| `_lib/sample-bases.ts` | Base de personas para el aviso de muestra chica (B-003): pide estudio × marca a `bbs_journey_table_multi`; `basesByBrand` para Network, `attachTrackingBases` para Tendencias. Solo modo `supabase`. |
 | `_lib/demographics.ts` | `expandNseInQuery`/`expandNseInPayload` — expande grupos NSE (AB/C/DE) a valores crudos. |
 | `_lib/supabase-admin.ts` | Cliente Postgrest/Auth admin de Supabase (service role) para rutas admin/data. |
 | `analytics/journey/table_multi/route.ts` | Gateway Journey — aplica scope, market lens, NSE, delega a `handleWithDataSource`. |
@@ -147,6 +148,7 @@ Todo el frontend pasa por aquí; nunca se llama a FastAPI o Supabase directo des
 | lib/i18n.tsx | Idioma de la interfaz (es/en): `LanguageProvider`, `useLang()` → `t(es, en)`, `lang`, `locale`. Reexporta i18n-shared. |
 | lib/i18n-shared.ts | Parte del idioma usable en servidor: tipo `Lang`, cookie `bbs_lang`, `normalizeLang`, `pick`, `localeOf`. |
 | lib/server-messages.ts | Traduce mensajes que llegan del backend en un solo idioma (avisos de FastAPI/gateway, `statement timeout`, errores de Supabase Auth por `code`); un error desconocido se cambia por el genérico del llamador. |
+| lib/sample-size.ts | Aviso de muestra chica (B-003): umbral `SMALL_BASE_N` = 30, marca `†`, `isSmallBase`, líneas de tooltip y nota al pie. |
 | lib/demographic-labels.ts | Etiqueta visible de los valores demográficos estandarizados (`Female` → «Mujer»); el valor que viaja en filtros no cambia. |
 | lib/supabase/config.ts | `isSupabaseAuthEnabled()` y config de Supabase para el cliente. |
 | lib/supabase/browser.ts | Cliente Supabase de navegador. |

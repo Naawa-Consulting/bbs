@@ -22,6 +22,9 @@ export type DNLink = {
   w_consideration_norm?: number | null;
   w_purchase_norm?: number | null;
   n_base?: number | null;
+  /** Personas en la base (B-003): las de la marca para recall, quienes recuerdan para consideración/compra. */
+  n_people?: number | null;
+  n_recall?: number | null;
   colorMeta?: Record<string, unknown> | null;
 };
 

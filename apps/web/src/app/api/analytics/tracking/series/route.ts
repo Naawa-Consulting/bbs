@@ -5,6 +5,7 @@ import { resolveMarketLens } from "../../../_lib/market-lens";
 import { applyMarketFilterToStudyIds } from "../../../_lib/market-filter-scope";
 import { expandNseInPayload, expandNseInQuery } from "../../../_lib/demographics";
 import { collapseTrackingBrands, withBrandPrivacy } from "../../../_lib/brand-privacy";
+import { attachTrackingBases } from "../../../_lib/sample-bases";
 
 export const dynamic = "force-dynamic";
 
@@ -1029,10 +1030,37 @@ const collapseTrackingPayload = (
   return collapseTrackingBrands(series, category) as Record<string, unknown>;
 };
 
+// Base de personas por entidad y periodo para el aviso de muestra chica (B-003). Va antes de la
+// privacidad: si el desglose por marca se colapsa a la categoría, la base sale de `meta.period_bases`.
+const nonEmpty = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value.trim() : null);
+
+function withSampleBases(
+  handler: (request: NextRequest, scopeContext: ScopeContext) => Promise<Response>,
+  readBody: (request: NextRequest) => Promise<Record<string, unknown>>
+) {
+  return async (request: NextRequest, scopeContext: ScopeContext) => {
+    const body = expandNseInPayload(await readBody(request));
+    const response = await handler(request, scopeContext);
+    return attachTrackingBases(response, body, scopeContext.allowedStudyIds, {
+      sector: nonEmpty(body.sector),
+      subsector: nonEmpty(body.subsector),
+      category: nonEmpty(body.category),
+    });
+  };
+}
+
+const handleGETWithBases = withSampleBases(handleGET, async (request) =>
+  Object.fromEntries(request.nextUrl.searchParams.entries())
+);
+const handlePOSTWithBases = withSampleBases(handlePOST, async (request) => ({
+  ...Object.fromEntries(request.nextUrl.searchParams.entries()),
+  ...((await request.clone().json().catch(() => ({}))) as Record<string, unknown>),
+}));
+
 export function GET(request: NextRequest) {
-  return withBrandPrivacy(request, handleGET, collapseTrackingPayload);
+  return withBrandPrivacy(request, handleGETWithBases, collapseTrackingPayload);
 }
 
 export function POST(request: NextRequest) {
-  return withBrandPrivacy(request, handlePOST, collapseTrackingPayload);
+  return withBrandPrivacy(request, handlePOSTWithBases, collapseTrackingPayload);
 }

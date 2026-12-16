@@ -11,6 +11,7 @@ import { useMemo, useState, type ReactNode } from "react";
 
 import NetworkFigure from "../../../components/demand-network/views/NetworkFigure";
 import { useLang, type Lang } from "../../../lib/i18n";
+import { baseLine, isSmallBase, SMALL_BASE_MARK, smallBaseNote } from "../../../lib/sample-size";
 import type {
   TrackingBrandMetricKey,
   TrackingSeriesMetric,
@@ -78,7 +79,23 @@ const pct = (v: number) => `${v.toFixed(1)}%`;
 const cap = (s: string) => `${s[0].toUpperCase()}${s.slice(1)}`;
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
-type Row = { name: string; metrics: Record<string, TrackingSeriesMetric> };
+type Row = {
+  name: string;
+  metrics: Record<string, TrackingSeriesMetric>;
+  /** Personas en la base por periodo (B-003). */
+  bases?: Record<string, number>;
+  /** Touchpoint: consideración y compra se miden sobre quienes recuerdan (base × recall). */
+  conditional?: boolean;
+};
+
+/** Personas detrás de un valor (B-003); null = no se sabe. */
+function baseOf(row: Row, metric: string, period: string): number | null {
+  const base = num(row.bases?.[period]);
+  if (base === null) return null;
+  if (!row.conditional || metric === "recall") return base;
+  const recall = valueOf(row, "recall", period);
+  return recall === null ? null : (base * recall) / 100;
+}
 
 function valueOf(row: Row, metric: string, period: string) {
   return num(row.metrics[metric]?.values?.[period]);
@@ -143,12 +160,23 @@ export default function TrendsView({ model, sourceText, headerActions }: TrendsV
   const isYear = model.resolved_granularity === "year";
 
   const rows: Row[] = useMemo(
-    () => model.entity_rows.map((r) => ({ name: r.entity, metrics: r.metrics as unknown as Record<string, TrackingSeriesMetric> })),
+    () =>
+      model.entity_rows.map((r) => ({
+        name: r.entity,
+        metrics: r.metrics as unknown as Record<string, TrackingSeriesMetric>,
+        bases: r.bases,
+      })),
     [model.entity_rows]
   );
   const tpRows: Row[] = useMemo(
-    () => model.secondary_rows.map((r) => ({ name: r.entity, metrics: r.metrics as unknown as Record<string, TrackingSeriesMetric> })),
-    [model.secondary_rows]
+    () =>
+      model.secondary_rows.map((r) => ({
+        name: r.entity,
+        metrics: r.metrics as unknown as Record<string, TrackingSeriesMetric>,
+        bases: model.meta?.period_bases,
+        conditional: true,
+      })),
+    [model.meta?.period_bases, model.secondary_rows]
   );
 
   const [metric, setMetric] = useState<TrackingBrandMetricKey>("brand_awareness");
@@ -237,13 +265,24 @@ export default function TrendsView({ model, sourceText, headerActions }: TrendsV
   // menos 16 px. Antes se ponían junto al último punto: las series que terminan a mitad del eje dejaban
   // su etiqueta encima de las líneas de las demás. Las que terminan antes dicen en qué periodo.
   const lastAxisKey = axis[axis.length - 1];
+  const pointBaseText = (row: Row, period: string) => {
+    const base = baseOf(row, activeMetric, period);
+    return base === null ? "" : `\n${baseLine(base, lang)}`;
+  };
   const endLabels = (() => {
     const items = [...(hlRow ? [hlRow] : []), ...others]
       .map((row) => {
         const pts = seriesOf(row).points;
         const end = pts[pts.length - 1];
         return end
-          ? { name: row.name, end, hl: row.name === highlight, early: end.k !== lastAxisKey, y: yOf(end.v) + 4 }
+          ? {
+              name: row.name,
+              end,
+              hl: row.name === highlight,
+              early: end.k !== lastAxisKey,
+              small: isSmallBase(baseOf(row, activeMetric, end.k)),
+              y: yOf(end.v) + 4,
+            }
           : null;
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x))
@@ -305,6 +344,14 @@ export default function TrendsView({ model, sourceText, headerActions }: TrendsV
       ? ` «—»: sin estudio en ese periodo; ${missingPeriods.join(", ")} sin ningún estudio.`
       : " «—»: sin estudio en ese periodo.";
 
+  // Aviso de muestra chica (B-003): nota al pie en cada figura que tenga alguna cifra marcada.
+  const anySmall = (list: Row[], m: string) =>
+    list.some((row) => periodKeys.some((k) => valueOf(row, m, k) !== null && isSmallBase(baseOf(row, m, k))));
+  const smallNote = ` ${smallBaseNote(lang)}`;
+  const chartSmall = anySmall([...(hlRow ? [hlRow] : []), ...others], activeMetric);
+  const table1Small = anySmall(entityRowsSorted, activeMetric);
+  const table2Small = anySmall(tpShown, activeTpMetric);
+
   const table = (
     tableRows: Row[],
     m: string,
@@ -343,9 +390,15 @@ export default function TrendsView({ model, sourceText, headerActions }: TrendsV
                 </th>
                 {periods.map((p) => {
                   const v = valueOf(row, m, p.key);
+                  const base = v === null ? null : baseOf(row, m, p.key);
                   return (
-                    <td key={p.key} className={`px-3 py-3 text-right text-[15px] font-medium ${v === null ? "text-gris" : "text-tinta"}`}>
+                    <td
+                      key={p.key}
+                      className={`px-3 py-3 text-right text-[15px] font-medium ${v === null ? "text-gris" : "text-tinta"}`}
+                      title={base !== null ? baseLine(base, lang) : undefined}
+                    >
                       {v === null ? "—" : pct(v)}
+                      {v !== null && isSmallBase(base) ? <span className="ml-0.5 text-xs font-semibold">{SMALL_BASE_MARK}</span> : null}
                     </td>
                   );
                 })}
@@ -491,7 +544,7 @@ export default function TrendsView({ model, sourceText, headerActions }: TrendsV
                     missingPeriods.length ? ` ${missingPeriods.join(", ")} sin estudio.` : ""
                   }`
             }
-            source={sourceText}
+            source={`${sourceText}${chartSmall ? smallNote : ""}`}
           >
             {allValues.length ? (
               <div className="overflow-x-auto">
@@ -541,7 +594,7 @@ export default function TrendsView({ model, sourceText, headerActions }: TrendsV
                         <g fill={COLOR.contexto}>
                           {points.map((p) => (
                             <circle key={p.k} cx={xOf(p.k)} cy={yOf(p.v)} r={3.5}>
-                              <title>{`${row.name} · ${labelOf(p.k)}: ${pct(p.v)}`}</title>
+                              <title>{`${row.name} · ${labelOf(p.k)}: ${pct(p.v)}${pointBaseText(row, p.k)}`}</title>
                             </circle>
                           ))}
                         </g>
@@ -568,10 +621,11 @@ export default function TrendsView({ model, sourceText, headerActions }: TrendsV
                             {points.slice(0, -1).map((p) => (
                               <g key={p.k}>
                                 <circle cx={xOf(p.k)} cy={yOf(p.v)} r={4} fill={COLOR.resaltado}>
-                                  <title>{`${hlRow.name} · ${labelOf(p.k)}: ${pct(p.v)}`}</title>
+                                  <title>{`${hlRow.name} · ${labelOf(p.k)}: ${pct(p.v)}${pointBaseText(hlRow, p.k)}`}</title>
                                 </circle>
                                 <text x={xOf(p.k)} y={yOf(p.v) - 12} fontSize={13} fontWeight={600} fill={COLOR.tinta} textAnchor="middle">
                                   {pct(p.v)}
+                                  {isSmallBase(baseOf(hlRow, activeMetric, p.k)) ? SMALL_BASE_MARK : ""}
                                 </text>
                               </g>
                             ))}
@@ -579,7 +633,7 @@ export default function TrendsView({ model, sourceText, headerActions }: TrendsV
                               <g>
                                 <circle cx={xOf(last.k)} cy={yOf(last.v)} r={12} fill={COLOR.grafito} fillOpacity={0.12} />
                                 <circle cx={xOf(last.k)} cy={yOf(last.v)} r={5} fill={COLOR.grafito}>
-                                  <title>{`${hlRow.name} · ${labelOf(last.k)}: ${pct(last.v)}`}</title>
+                                  <title>{`${hlRow.name} · ${labelOf(last.k)}: ${pct(last.v)}${pointBaseText(hlRow, last.k)}`}</title>
                                 </circle>
                               </g>
                             ) : null}
@@ -598,6 +652,7 @@ export default function TrendsView({ model, sourceText, headerActions }: TrendsV
                           </text>
                           <text x={X1 + 16} y={item.y + 18} fontSize={14} fontWeight={700} fill={COLOR.tinta}>
                             {pct(item.end.v)}
+                            {item.small ? SMALL_BASE_MARK : ""}
                             {item.early ? (
                               <tspan fontSize={11} fontWeight={400} fill={COLOR.gris}>{` · ${labelOf(item.end.k)}`}</tspan>
                             ) : null}
@@ -606,8 +661,8 @@ export default function TrendsView({ model, sourceText, headerActions }: TrendsV
                       ) : (
                         <text x={X1 + 10} y={item.y} fontSize={item.early ? 11 : 12} fill={COLOR.gris}>
                           {item.early
-                            ? `${item.name.length > 11 ? `${item.name.slice(0, 10)}…` : item.name} ${pct(item.end.v)} · ${labelOf(item.end.k)}`
-                            : `${item.name.length > 16 ? `${item.name.slice(0, 15)}…` : item.name} ${pct(item.end.v)}`}
+                            ? `${item.name.length > 11 ? `${item.name.slice(0, 10)}…` : item.name} ${pct(item.end.v)}${item.small ? SMALL_BASE_MARK : ""} · ${labelOf(item.end.k)}`
+                            : `${item.name.length > 16 ? `${item.name.slice(0, 15)}…` : item.name} ${pct(item.end.v)}${item.small ? SMALL_BASE_MARK : ""}`}
                           <title>{`${item.name} · ${labelOf(item.end.k)}: ${pct(item.end.v)}`}</title>
                         </text>
                       )}
@@ -689,7 +744,7 @@ export default function TrendsView({ model, sourceText, headerActions }: TrendsV
           `Clic en una fila para resaltar${names.feminine ? "la" : "lo"} en las gráficas. Último cambio: entre los dos periodos más recientes con dato.`,
           "Click a row to highlight it in the charts. Last change: between the two most recent periods with data."
         )}
-        source={`${sourceText}${missingNote}`}
+        source={`${sourceText}${missingNote}${table1Small ? smallNote : ""}`}
       >
         {table(entityRowsSorted, activeMetric, { highlightName: highlight, onPick: setPicked, firstCol: cap(names.singular) })}
       </NetworkFigure>
@@ -720,7 +775,7 @@ export default function TrendsView({ model, sourceText, headerActions }: TrendsV
                   tpAll || tpSorted.length <= TP_TOP ? `${tpSorted.length} touchpoints.` : `Los ${TP_TOP} primeros de ${tpSorted.length}.`
                 }`
           }
-          source={`${sourceText}${missingNote}`}
+          source={`${sourceText}${missingNote}${table2Small ? smallNote : ""}`}
         >
           {table(tpShown, activeTpMetric, { firstCol: "Touchpoint" })}
           {tpSorted.length > TP_TOP ? (

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { localeOf, pick, useLang, type Lang } from "../../../lib/i18n";
 import type { HeatmapCell, HeatmapColumn, JourneyHeatmapMatrix } from "../heatmap/buildJourneyHeatmap";
+import { formatBase, isSmallBase, SMALL_BASE_MARK, SMALL_BASE_N, smallBaseNote } from "../../../lib/sample-size";
 
 type JourneyHeatmapTableProps = {
   matrix: JourneyHeatmapMatrix;
@@ -58,17 +59,35 @@ const buildTooltip = (
   if (!cell) return "";
   if (cell.missing)
     return `${rowLabel} - ${col.label}\n${pick(lang, "No disponible para esta selección.", "Not available for this selection.")}`;
-  const sampleLine = pick(
-    lang,
-    `Muestra entrevistada: ${formatSample(cell.coverageSample, lang)} panelistas`,
-    `Interviewed sample: ${formatSample(cell.coverageSample, lang)} panelists`
-  );
+  const sampleLines = [
+    pick(
+      lang,
+      `Muestra entrevistada: ${formatSample(cell.coverageSample, lang)} panelistas`,
+      `Interviewed sample: ${formatSample(cell.coverageSample, lang)} panelists`
+    ),
+    col.group === "conversion" && cell.effectiveBase != null
+      ? pick(
+          lang,
+          `Base de la conversión: ~${formatBase(cell.effectiveBase, lang)} personas (quienes llegaron a la etapa anterior)`,
+          `Conversion base: ~${formatBase(cell.effectiveBase, lang)} people (those who reached the previous stage)`
+        )
+      : null,
+    isSmallBase(cell.effectiveBase)
+      ? pick(
+          lang,
+          `${SMALL_BASE_MARK} Base menor a ${SMALL_BASE_N} personas: léela con cuidado.`,
+          `${SMALL_BASE_MARK} Base under ${SMALL_BASE_N} people: read with care.`
+        )
+      : null,
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   if (tab === "levels") {
     return [
       `${rowLabel} - ${col.label}`,
       `${pick(lang, "Valor", "Value")}: ${formatValue(col, cell.value)}`,
-      sampleLine,
+      sampleLines,
     ].join("\n");
   }
 
@@ -91,7 +110,7 @@ const buildTooltip = (
       `${rowLabel} - ${col.label}`,
       `${pick(lang, "Conversión", "Conversion")}: ${pct(cell.value)}`,
       `${pick(lang, "Diferencia vs bench", "Gap vs. bench")}: ${pts(cell.delta)}`,
-      sampleLine,
+      sampleLines,
       quality,
     ].join("\n");
   }
@@ -101,7 +120,7 @@ const buildTooltip = (
     `${pick(lang, "Valor", "Value")}: ${formatValue(col, cell.value)}`,
     `${benchmarkLabel}: ${formatValue(col, cell.benchmarkValue)}`,
     `${pick(lang, "Diferencia", "Delta")}: ${pts(cell.delta)}`,
-    sampleLine,
+    sampleLines,
   ].join("\n");
 };
 
@@ -128,6 +147,7 @@ export default function JourneyHeatmapTable({
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const ROW_HEIGHT = 44;
+
   const HEADER_HEIGHT = 44;
   const VIEWPORT_HEIGHT = 620;
 
@@ -140,6 +160,18 @@ export default function JourneyHeatmapTable({
     if (activeTab === "gap") return gap;
     return levels;
   }, [activeTab, matrix.columns]);
+  // Nota de base chica si alguna cifra de la pestaña activa tiene base < 30 (en cualquier fila, no solo
+  // las visibles en la ventana virtual).
+  const hasSmallBase = useMemo(
+    () =>
+      matrix.rows.some((row) =>
+        columns.some((col) => {
+          const cell = row.cells[col.key];
+          return Boolean(cell && !cell.missing && isSmallBase(cell.effectiveBase));
+        })
+      ),
+    [columns, matrix.rows]
+  );
 
   useEffect(() => {
     if (!columns.some((col) => col.key === sortKey)) {
@@ -286,6 +318,11 @@ export default function JourneyHeatmapTable({
                 style={{ ...style, height: ROW_HEIGHT }}
               >
                 {cellText(col, cell, row.isBenchmark)}
+                {cell && !cell.missing && isSmallBase(cell.effectiveBase) ? (
+                  <span className="text-[12px] font-semibold" aria-label={t("base menor a 30", "base under 30")}>
+                    {SMALL_BASE_MARK}
+                  </span>
+                ) : null}
                 {activeTab === "conversion" && cell?.anomalyFlag ? (
                   <span className="text-[11px] font-semibold" title={t(
                       "Anomalía: conversión >100% o etapas no monótonas",
@@ -411,7 +448,10 @@ export default function JourneyHeatmapTable({
       </div>
 
       <div className="mt-4 flex flex-wrap justify-between gap-4 border-t border-filete pt-3">
-        <p className="m-0 font-serif text-[13px] text-gris">{source}</p>
+        <div className="flex min-w-0 flex-col gap-1">
+          <p className="m-0 font-serif text-[13px] text-gris">{source}</p>
+          {hasSmallBase ? <p className="m-0 font-serif text-[13px] text-prosa">{smallBaseNote(lang)}</p> : null}
+        </div>
         {activeTab !== "gap" ? (
           <div className="flex items-center gap-0.5" aria-hidden="true">
             <span className="mr-1.5 text-xs text-gris">{t("Menor", "Lower")}</span>

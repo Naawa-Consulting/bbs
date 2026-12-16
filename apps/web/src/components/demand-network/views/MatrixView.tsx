@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 import NetworkFigure, { METRIC_NOUN, METRIC_UNIT, SEQ, Segmented, SequentialLegend } from "./NetworkFigure";
 import { buildEntityTable, isHighlighted, pct1 } from "./entityTable";
 import { useLang } from "../../../lib/i18n";
+import { baseLine, isSmallBase, SMALL_BASE_MARK } from "../../../lib/sample-size";
 
 import type { DNLink, DNMetric, DNNode } from "./types";
 
@@ -121,8 +122,14 @@ export default function MatrixView({
                       }
                       const q = Math.max(0, Math.min(4, Math.floor((v / max) * 5 - 1e-9)));
                       const isMax = `${row.id}::${col.id}` === maxKey;
+                      const base = row.bases.get(col.id) ?? null;
+                      const small = isSmallBase(base);
                       return (
-                        <td key={col.id} className="p-0.5" title={`${row.label} · ${col.label}: ${pct1(v)}%`}>
+                        <td
+                          key={col.id}
+                          className="p-0.5"
+                          title={`${row.label} · ${col.label}: ${pct1(v)}%${base != null ? `\n${baseLine(base, lang)}` : ""}`}
+                        >
                           <div
                             className="flex h-11 items-center justify-center text-[15px]"
                             style={{
@@ -134,6 +141,7 @@ export default function MatrixView({
                             }}
                           >
                             {pct1(v)}
+                            {small ? <span className="ml-0.5 text-xs font-semibold">{SMALL_BASE_MARK}</span> : null}
                           </div>
                         </td>
                       );

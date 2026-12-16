@@ -10,6 +10,18 @@ export const getMetricValue = (
   return link.w_recall_raw ?? 0;
 };
 
+/**
+ * Personas detrás del valor de un enlace (B-003): recall se mide sobre la base de la marca; consideración
+ * y compra por touchpoint, sobre quienes la recuerdan ahí. null = no se sabe (no se marca).
+ */
+export const getLinkBase = (
+  link: { n_people?: number | null; n_recall?: number | null },
+  metric: DNMetric
+): number | null => {
+  const value = metric === "recall" ? link.n_people : link.n_recall;
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+};
+
 export const getLinkId = (link: { source: string; target: string; type: string }) =>
   `${link.source}::${link.target}::${link.type}`;
 

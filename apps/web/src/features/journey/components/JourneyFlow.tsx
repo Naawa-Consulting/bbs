@@ -8,6 +8,7 @@
 import { useLang, type Lang } from "../../../lib/i18n";
 import type { JourneyStage } from "../data/journeySchema";
 import { stageName } from "../data/stageNames";
+import { baseLine, isSmallBase, SMALL_BASE_MARK, smallBaseNote } from "../../../lib/sample-size";
 
 export const FLOW_STAGES: JourneyStage[] = [
   "Brand Awareness",
@@ -31,6 +32,8 @@ export type FlowEntity = {
   csat: number | null;
   nps: number | null;
   index: number | null;
+  /** Personas en la base (suma de estudios); null = no se sabe. Para el aviso de muestra chica (B-003). */
+  base?: number | null;
 };
 
 const COLOR = {
@@ -437,7 +440,10 @@ function MiniFlow({
     >
       <span className="flex w-full items-baseline gap-2">
         <span className="font-mono text-xs text-marca">{String(rank).padStart(2, "0")}</span>
-        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{entity.name}</span>
+        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
+          {entity.name}
+          {isSmallBase(entity.base) ? <span title={baseLine(entity.base!, lang)}> {SMALL_BASE_MARK}</span> : null}
+        </span>
         <span className="text-lg font-semibold tabular-nums">{entity.index == null ? "—" : Math.round(entity.index)}</span>
       </span>
       <svg viewBox="0 0 260 140" aria-hidden="true" className="block h-auto w-full">
@@ -466,6 +472,7 @@ export function FocusKpis({
 }) {
   const { t, lang } = useLang();
   const stageNames = flowStageNames(lang);
+  const focusSmall = isSmallBase(focus.base);
   const items: Array<{ label: string; value: string; delta: number | null; unit: string }> = [
     ...[0, 1, 2].map((i) => ({
       label: stageNames[i],
@@ -500,7 +507,14 @@ export function FocusKpis({
       {items.map((item) => (
         <div key={item.label} className="flex flex-col gap-1.5 border-r border-filete px-5 pb-[22px] pt-5">
           <span className="etiqueta text-[11px]">{item.label}</span>
-          <span className="text-[40px] font-semibold leading-none tracking-[-0.02em] tabular-nums">{item.value}</span>
+          <span className="text-[40px] font-semibold leading-none tracking-[-0.02em] tabular-nums">
+            {item.value}
+            {focusSmall && item.value !== "—" ? (
+              <span className="ml-1 align-top text-lg font-semibold" title={baseLine(focus.base!, lang)}>
+                {SMALL_BASE_MARK}
+              </span>
+            ) : null}
+          </span>
           <span className="text-sm font-medium tabular-nums" style={{ color: deltaColor(item.delta, item.unit ? 0.05 : 0.5) }}>
             {item.delta == null
               ? reference && !(item.label === "Journey Index" && isBenchmarkKey(focus.key))
@@ -592,6 +606,11 @@ export default function JourneyFlow({
         <div className="flex min-w-0 flex-[999_1_620px] flex-col gap-1 md:pr-8">
           <div className="flex flex-wrap items-baseline gap-3">
             <span className="text-[22px] font-semibold">{focus.name}</span>
+            {focus.base ? (
+              <span className={`text-sm ${isSmallBase(focus.base) ? "font-medium text-prosa" : "text-gris"}`}>
+                {baseLine(focus.base, lang)}
+              </span>
+            ) : null}
             {reference ? <span className="text-sm text-gris">{frenteRef(referenceLabel, lang)}</span> : null}
           </div>
           <div className="overflow-x-auto">
@@ -664,7 +683,12 @@ export default function JourneyFlow({
         )}
       </div>
 
-      <p className="m-0 border-t border-filete px-8 pb-4 pt-3 font-serif text-[13px] text-gris">{source}</p>
+      <div className="flex flex-col gap-1 border-t border-filete px-8 pb-4 pt-3">
+        <p className="m-0 font-serif text-[13px] text-gris">{source}</p>
+        {[focus, reference, ...top].some((entity) => isSmallBase(entity?.base)) ? (
+          <p className="m-0 font-serif text-[13px] text-prosa">{smallBaseNote(lang)}</p>
+        ) : null}
+      </div>
     </figure>
   );
 }

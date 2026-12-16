@@ -4,7 +4,7 @@ Lo que **podría o debería pasar**: necesidades, ideas, peticiones y bugs conoc
 [BITACORA.md](BITACORA.md); el estado actual, en [README.md](README.md). Se mantiene en automático — ver
 protocolo en [CLAUDE.md](CLAUDE.md).
 
-**Última actualización:** 2026-12-15
+**Última actualización:** 2026-12-16
 
 ## Cómo se usa
 
@@ -33,13 +33,6 @@ Plantilla:
 _(vacío — mover aquí lo que se esté trabajando)_
 
 ## Siguiente
-
-### [B-003] Aviso de muestra chica (Fase 4)
-- **Tipo:** mejora
-- **Origen:** v2 Fase 0 · 2026-09-02
-- **Por qué importa:** decidido: **avisar, nunca ocultar**. Es trabajo de frontend; `base_n_population`
-  ya viene en cada fila.
-- **Hecho cuando:** Journey, Network y Tendencias marcan visiblemente las cifras con base chica.
 
 ### [B-004] Rehacer el acceso a datos del Agente
 - **Tipo:** deuda
@@ -124,6 +117,17 @@ _(vacío — mover aquí lo que se esté trabajando)_
   iniciada y revisar todo de extremo a extremo (correos de Supabase, bilingüe, estilo naawa).
 - **Hecho cuando:** un admin invita a alguien desde `/admin`; el invitado recibe el correo, fija su
   contraseña y entra; cualquier usuario puede cambiar su contraseña y recuperarla si la olvida.
+
+### [B-028] Bases de muestra en las RPC (y en modo legacy)
+- **Tipo:** deuda
+- **Origen:** B-003 · 2026-12-16
+- **Por qué importa:** en Network y Tendencias la base de personas la arma el gateway con una llamada extra a
+  `bbs_journey_table_multi` (`_lib/sample-bases.ts`). Es una aproximación: consideración y compra por
+  touchpoint usan base × recall, y la base de Tendencias suma estudios. Solo funciona en modo `supabase`;
+  en `legacy` no se marca nada. Las vistas Flujo, Por sector y En el tiempo de Network no marcan cifra por
+  cifra (solo aparece el aviso general).
+- **Hecho cuando:** `bbs_network` y `bbs_tracking_series` devuelven la base real (con aprobación del cambio
+  SQL), el gateway deja de calcularla y todas las vistas marcan.
 
 ### [B-027] Probar en producción los mensajes de login traducidos
 - **Tipo:** mejora · **Origen:** B-014 · 2026-12-15

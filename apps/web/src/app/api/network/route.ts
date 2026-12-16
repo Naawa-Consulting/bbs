@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { callSupabaseRpc, getDataSource, handleWithDataSource } from "../_lib/backend";
+import { basesByBrand, fetchStudyBrandBases } from "../_lib/sample-bases";
 import { type ScopeContext, scopeStudyIdsCsv } from "../_lib/access-scope";
 import { resolveMarketLens } from "../_lib/market-lens";
 import { applyMarketFilterToStudyIds } from "../_lib/market-filter-scope";
@@ -257,7 +258,19 @@ function aggregateBrandsToCategory(
   const groups = new Map<string, Triple & { id: string; aw: number; awW: number }>();
   const pairs = new Map<
     string,
-    { source: string; target: string; r: number; rW: number; c: number; cW: number; p: number; pW: number; baseN: number }
+    {
+      source: string;
+      target: string;
+      r: number;
+      rW: number;
+      c: number;
+      cW: number;
+      p: number;
+      pW: number;
+      baseN: number;
+      people: number | null;
+      recallers: number | null;
+    }
   >();
 
   for (const link of links) {
@@ -272,6 +285,8 @@ function aggregateBrandsToCategory(
     if (!awarenessCache.has(target)) awarenessCache.set(target, awarenessOf(target));
     const awareness = awarenessCache.get(target) ?? null;
     const split = w / triples.length;
+    const people = finiteOrNull(link.n_people);
+    const recallers = finiteOrNull(link.n_recall);
 
     for (const triple of triples) {
       const groupId = `level:${triple.sector}|${triple.subsector}|${triple.category}`;
@@ -283,8 +298,23 @@ function aggregateBrandsToCategory(
       groups.set(groupId, group);
 
       const pairKey = `${source}||${groupId}`;
-      const pair = pairs.get(pairKey) || { source, target: groupId, r: 0, rW: 0, c: 0, cW: 0, p: 0, pW: 0, baseN: 0 };
+      const pair = pairs.get(pairKey) || {
+        source,
+        target: groupId,
+        r: 0,
+        rW: 0,
+        c: 0,
+        cW: 0,
+        p: 0,
+        pW: 0,
+        baseN: 0,
+        people: null,
+        recallers: null,
+      };
       pair.baseN += split;
+      // Personas (B-003): se reparten entre las categorías de la marca igual que el peso.
+      if (people !== null) pair.people = (pair.people ?? 0) + people / triples.length;
+      if (recallers !== null) pair.recallers = (pair.recallers ?? 0) + recallers / triples.length;
       if (recall !== null) {
         pair.r += recall * split;
         pair.rW += split;
@@ -337,6 +367,8 @@ function aggregateBrandsToCategory(
       w_consideration_raw: consideration,
       w_purchase_raw: purchase,
       n_base: pair.baseN,
+      n_people: pair.people,
+      n_recall: pair.recallers,
     };
   });
 
@@ -398,6 +430,8 @@ async function handleGET(request: NextRequest, scopeContext: ScopeContext) {
   const contextQuery: Record<string, string> = { ...queryObj };
   for (const key of ["gender", "nse", "age_min", "age_max"]) delete contextQuery[key];
   const brandContextSourcesPromise = fetchBrandContextSourcesFromTouchpoints(contextQuery);
+  // Base de personas por marca con el mismo alcance y filtros que el grafo (aviso de muestra chica, B-003).
+  const brandBasesPromise = fetchStudyBrandBases(queryObj).then((entries) => (entries ? basesByBrand(entries) : null));
   const response = await handleWithDataSource(
     request,
     `/network${query}`,
@@ -426,6 +460,22 @@ async function handleGET(request: NextRequest, scopeContext: ScopeContext) {
 
   const root = payload as Record<string, unknown>;
   const brandContextSources = await brandContextSourcesPromise;
+  const brandBases = await brandBasesPromise;
+  // n_people: personas en la base de la marca (suma de sus estudios en el alcance). n_recall: quienes
+  // recuerdan la marca en ese touchpoint (base × recall), que es la base de consideración y compra.
+  // Aproximado: si un touchpoint no se preguntó en todos los estudios de la marca, la base real es menor.
+  const withBases = (links: unknown): unknown =>
+    Array.isArray(links) && brandBases
+      ? (links as Array<Record<string, unknown>>).map((link) => {
+          const people = typeof link.target === "string" ? brandBases.get(link.target) ?? null : null;
+          const recall = finiteOrNull(link.w_recall_raw);
+          return {
+            ...link,
+            n_people: people,
+            n_recall: people !== null && recall !== null ? people * recall : null,
+          };
+        })
+      : links;
   const remappedNodes = Array.isArray(root.nodes)
     ? root.nodes.map((node) => {
         const current = (node || {}) as NetworkNodeLike;
@@ -440,7 +490,8 @@ async function handleGET(request: NextRequest, scopeContext: ScopeContext) {
     : root.nodes;
   // Sin permiso de marcas, la respuesta sale agregada por categoría: el detalle por marca nunca llega
   // al navegador (B-002). El cliente sigue agregando hacia subsector/sector como antes.
-  const respond = (nodes: unknown, links: unknown) => {
+  const respond = (nodes: unknown, rawLinks: unknown) => {
+    const links = withBases(rawLinks);
     const body =
       !scopeContext.authz.can_toggle_brands && Array.isArray(nodes) && Array.isArray(links)
         ? {

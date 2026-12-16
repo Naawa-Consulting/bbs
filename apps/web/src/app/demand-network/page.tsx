@@ -19,6 +19,8 @@ import { ChipToggleGroup, Toolbar } from "../../components/demand-network/Contro
 import { useScope, type StudyOption } from "../../components/layout/ScopeProvider";
 import { pick, useLang, type Lang } from "../../lib/i18n";
 import { localizeServerMessage, localizeServerNotice } from "../../lib/server-messages";
+import { isSmallBase, SMALL_BASE_MARK, SMALL_BASE_N } from "../../lib/sample-size";
+import { getLinkBase } from "../../components/demand-network/views/helpers";
 
 type NetworkNode = {
   id: string;
@@ -52,6 +54,9 @@ type NetworkLink = {
   w_consideration_norm?: number | null;
   w_purchase_norm?: number | null;
   n_base?: number | null;
+  /** Personas en la base (B-003): las de la marca para recall, quienes recuerdan para consideración/compra. */
+  n_people?: number | null;
+  n_recall?: number | null;
   colorMeta?: Record<string, unknown> | null;
 };
 
@@ -196,6 +201,8 @@ const buildBenchmarkViewData = (
       weightConsideration: number;
       weightPurchase: number;
       baseN: number;
+      people: number | null;
+      recallers: number | null;
       studies: Set<string>;
     }
   >();
@@ -304,11 +311,18 @@ const buildBenchmarkViewData = (
           weightConsideration: 0,
           weightPurchase: 0,
           baseN: 0,
+          people: null,
+          recallers: null,
           studies: new Set<string>(),
         });
       }
       const pair = pairStats.get(pairKey)!;
       pair.baseN += splitWeight;
+      // Personas (B-003): se reparten entre los grupos de la marca igual que el peso.
+      const people = asFinite(link.n_people);
+      const recallers = asFinite(link.n_recall);
+      if (people !== null) pair.people = (pair.people ?? 0) + people * splitFactor;
+      if (recallers !== null) pair.recallers = (pair.recallers ?? 0) + recallers * splitFactor;
       const studyId = link.colorMeta?.study_id;
       if (typeof studyId === "string" && studyId) pair.studies.add(studyId);
       if (recall !== null) {
@@ -383,6 +397,8 @@ const buildBenchmarkViewData = (
       pair.weightConsideration > 0 ? pair.weightedConsideration / pair.weightConsideration : null,
     w_purchase_raw: pair.weightPurchase > 0 ? pair.weightedPurchase / pair.weightPurchase : null,
     n_base: pair.baseN,
+    n_people: pair.people,
+    n_recall: pair.recallers,
     colorMeta: {
       aggregated: true,
       benchmark_link: true,
@@ -829,6 +845,19 @@ export default function DemandNetworkPage() {
     </Toolbar>
   ) : null;
 
+  // Aviso de muestra chica (B-003): conexiones de la vista activa cuya base es menor a 30 personas.
+  const { smallBaseCount, smallBaseTotal } = useMemo(() => {
+    const links = viewMode === "radial" ? radial?.links ?? [] : viewData?.links ?? [];
+    let count = 0;
+    let total = 0;
+    for (const link of links) {
+      if (link.type !== "primary_tp_brand") continue;
+      total += 1;
+      if (isSmallBase(getLinkBase(link, metric))) count += 1;
+    }
+    return { smallBaseCount: count, smallBaseTotal: total };
+  }, [metric, radial, viewData, viewMode]);
+
   return (
     <main className="flex flex-col gap-8">
       {advancedControlsContent && advancedSlot ? createPortal(advancedControlsContent, advancedSlot) : null}
@@ -903,6 +932,18 @@ export default function DemandNetworkPage() {
       <section className="relative">
         {data?.meta?.warning && (
           <div className="mb-4 border border-borde bg-white px-4 py-3 font-serif text-sm text-prosa">{localizeServerNotice(lang, data.meta.warning)}</div>
+        )}
+        {smallBaseCount > 0 && viewMode !== "time" && (
+          <div className="mb-4 border border-borde bg-white px-4 py-3 font-serif text-sm text-prosa">
+            {t(
+              `${SMALL_BASE_MARK} ${smallBaseCount} de ${smallBaseTotal} conexiones tienen una base menor a ${SMALL_BASE_N} personas${
+                metric === "recall" ? "" : " (para consideración y compra, la base son quienes recuerdan la marca en ese touchpoint)"
+              }. Se muestran, pero pocas respuestas pueden moverlas mucho; en la matriz y en el detalle de la red van marcadas con ${SMALL_BASE_MARK}.`,
+              `${SMALL_BASE_MARK} ${smallBaseCount} of ${smallBaseTotal} connections have a base under ${SMALL_BASE_N} people${
+                metric === "recall" ? "" : " (for consideration and purchase, the base is those who recall the brand at that touchpoint)"
+              }. They are shown, but a few answers can move them a lot; the matrix and the network detail mark them with ${SMALL_BASE_MARK}.`
+            )}
+          </div>
         )}
         {selectedBrandsWithoutLinks > 0 && (
           <div className="mb-4 border border-borde bg-white px-4 py-3 font-serif text-sm text-prosa">
