@@ -9,6 +9,13 @@ import {
   getFilterTaxonomyOptionsByViewDetailed,
   postFilterBrandOptionsDetailed,
 } from "../../lib/api";
+import {
+  createManagedQuery,
+  DEFAULT_SCOPE,
+  MANAGED_KEYS,
+  parseScopeFromQuery,
+  type ScopeState,
+} from "../../lib/scope-query";
 
 export type StudyOption = {
   study_id: string;
@@ -43,37 +50,7 @@ export type DateOptions = {
   max?: string | null;
 };
 
-export type ScopeState = {
-  studyIds: string[];
-  brands: string[];
-  taxonomyView: "market" | "standard";
-  sector: string | null;
-  subsector: string | null;
-  category: string | null;
-  years: string[];
-  gender: string[];
-  nse: string[];
-  state: string[];
-  ageMin: number | null;
-  ageMax: number | null;
-  timeGranularity: "Q";
-};
-
-const DEFAULT_SCOPE: ScopeState = {
-  studyIds: [],
-  brands: [],
-  taxonomyView: "market",
-  sector: null,
-  subsector: null,
-  category: null,
-  years: [],
-  gender: [],
-  nse: [],
-  state: [],
-  ageMin: null,
-  ageMax: null,
-  timeGranularity: "Q",
-};
+export type { ScopeState };
 
 type ScopeContextValue = {
   scope: ScopeState;
@@ -89,79 +66,6 @@ type ScopeContextValue = {
 };
 
 const ScopeContext = createContext<ScopeContextValue | null>(null);
-
-const MANAGED_KEYS = [
-  "studies",
-  "brands",
-  "taxonomy_view",
-  "sector",
-  "subsector",
-  "category",
-  "gender",
-  "nse",
-  "state",
-  "age",
-  "time",
-  "years",
-] as const;
-
-function parseCsv(value: string | null): string[] {
-  if (!value) return [];
-  return value
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
-}
-
-function parseScopeFromQuery(searchParams: URLSearchParams): Partial<ScopeState> {
-  const ageRaw = searchParams.get("age");
-  let ageMin: number | null = null;
-  let ageMax: number | null = null;
-
-  if (ageRaw && ageRaw.includes("-")) {
-    const [min, max] = ageRaw.split("-");
-    const parsedMin = Number(min);
-    const parsedMax = Number(max);
-    ageMin = Number.isFinite(parsedMin) ? parsedMin : null;
-    ageMax = Number.isFinite(parsedMax) ? parsedMax : null;
-  }
-
-  const yearsCsv = parseCsv(searchParams.get("years"));
-  const years =
-    yearsCsv.length > 0 ? yearsCsv : [];
-
-  return {
-    studyIds: parseCsv(searchParams.get("studies")),
-    brands: parseCsv(searchParams.get("brands")),
-    taxonomyView: "market",
-    sector: searchParams.get("sector"),
-    subsector: searchParams.get("subsector"),
-    category: searchParams.get("category"),
-    years,
-    gender: parseCsv(searchParams.get("gender")),
-    nse: parseCsv(searchParams.get("nse")),
-    state: [],
-    ageMin,
-    ageMax,
-    timeGranularity: "Q",
-  };
-}
-
-function createManagedQuery(scope: ScopeState): URLSearchParams {
-  const params = new URLSearchParams();
-  if (scope.studyIds.length) params.set("studies", scope.studyIds.join(","));
-  if (scope.brands.length) params.set("brands", scope.brands.join(","));
-  if (scope.sector) params.set("sector", scope.sector);
-  if (scope.subsector) params.set("subsector", scope.subsector);
-  if (scope.category) params.set("category", scope.category);
-  if (scope.years.length) params.set("years", scope.years.join(","));
-  if (scope.gender.length) params.set("gender", scope.gender.join(","));
-  if (scope.nse.length) params.set("nse", scope.nse.join(","));
-  if (scope.ageMin !== null || scope.ageMax !== null) {
-    params.set("age", `${scope.ageMin ?? ""}-${scope.ageMax ?? ""}`);
-  }
-  return params;
-}
 
 export function ScopeProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();

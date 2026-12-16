@@ -9,7 +9,7 @@ function isAbsoluteUrl(path: string) {
   return /^https?:\/\//i.test(path);
 }
 
-function useNextApiProxy(path: string) {
+function shouldProxyThroughNext(path: string) {
   return (
     path.startsWith("/analytics/") ||
     path.startsWith("/filters/") ||
@@ -20,7 +20,7 @@ function useNextApiProxy(path: string) {
 
 function buildUrl(path: string) {
   if (isAbsoluteUrl(path)) return path;
-  if (useNextApiProxy(path)) return `${normalizeBase(NEXT_API_BASE_URL)}${path}`;
+  if (shouldProxyThroughNext(path)) return `${normalizeBase(NEXT_API_BASE_URL)}${path}`;
   // Everything else (mapping, rules, study-config, question-map, studies, pipeline,
   // ingest, demographics, taxonomy) goes through the Next.js gateway (/api/[...path]),
   // which forwards to FastAPI with the internal API key attached server-side. Calling

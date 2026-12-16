@@ -29,7 +29,9 @@ estructura.
 ## [apps/web/](apps/web/) — Frontend Next.js
 | Archivo | Descripción |
 |---|---|
-| package.json | Scripts (`dev`/`build`/`lint`/`start`) y dependencias (Next 14, ECharts, Radix, Supabase JS, xlsx). |
+| package.json | Scripts (`dev`/`build`/`lint`/`start`/`test`) y dependencias (Next 14, ECharts, Radix, Supabase JS, xlsx; vitest en dev). |
+| .eslintrc.json | ESLint `next/core-web-vitals`; `no-img-element` apagado (logos SVG). B-018. |
+| vitest.config.mts | Pruebas unitarias (`npm test`): `src/**/*.test.ts`, entorno node. B-018. |
 | next.config.js | Rewrites `/analytics/*`, `/filters/*`, `/network` → `/api/*` (desacopla frontend del data source activo). |
 | tsconfig.json | TS strict mode, paths de Next. |
 | tailwind.config.js / postcss.config.js | Configuración de Tailwind: tokens del rediseño naawa (colores, fuentes, radios y sombras en cero). |
@@ -67,6 +69,7 @@ Todo el frontend pasa por aquí; nunca se llama a FastAPI o Supabase directo des
 | `_lib/study-alias.ts` | Alias opacos de estudio (`st_<hmac>`): `studyAlias`, traducción alias → ID real y reemplazo profundo en respuestas (B-023). |
 | `_lib/market-lens.ts` | Deriva/resuelve el "market lens" (sector/subsector/categoría normalizados) de una request. |
 | `_lib/market-filter-scope.ts` | Aplica el market lens como filtro de `study_id`s contra el catálogo. |
+| `_lib/network-taxonomy.ts` | `coherentBrandTriple`: terna sector–subsector–categoría completa por marca en Network (B-008). Con prueba. |
 | `_lib/sample-bases.ts` | Base de personas para el aviso de muestra chica (B-003): pide estudio × marca a `bbs_journey_table_multi`; `basesByBrand` para Network, `attachTrackingBases` para Tendencias. Solo modo `supabase`. |
 | `_lib/demographics.ts` | `expandNseInQuery`/`expandNseInPayload` — expande grupos NSE (AB/C/DE) a valores crudos. |
 | `_lib/supabase-admin.ts` | Cliente Postgrest/Auth admin de Supabase (service role) para rutas admin/data. |
@@ -150,6 +153,9 @@ Todo el frontend pasa por aquí; nunca se llama a FastAPI o Supabase directo des
 | lib/i18n.tsx | Idioma de la interfaz (es/en): `LanguageProvider`, `useLang()` → `t(es, en)`, `lang`, `locale`. Reexporta i18n-shared. |
 | lib/i18n-shared.ts | Parte del idioma usable en servidor: tipo `Lang`, cookie `bbs_lang`, `normalizeLang`, `pick`, `localeOf`. |
 | lib/server-messages.ts | Traduce mensajes que llegan del backend en un solo idioma (avisos de FastAPI/gateway, `statement timeout`, errores de Supabase Auth por `code`); un error desconocido se cambia por el genérico del llamador. |
+| *.test.ts | Pruebas vitest junto a cada módulo probado (`lib/`, `app/api/_lib/`). |
+| lib/scope-query.ts | Alcance global ↔ URL: `ScopeState`, `DEFAULT_SCOPE`, `MANAGED_KEYS`, `parseScopeFromQuery`, `createManagedQuery` (B-018). Con prueba. |
+| lib/brands-mode.ts | Modo marcas compartido Journey/Network: `resolveBrandsMode` (URL > heredado > guardado) y `brandsModeParamsFromStorage` (B-018). Con prueba. |
 | lib/sample-size.ts | Aviso de muestra chica (B-003): umbral `SMALL_BASE_N` = 30, marca `†`, `isSmallBase`, líneas de tooltip y nota al pie. |
 | lib/demographic-labels.ts | Etiqueta visible de los valores demográficos estandarizados (`Female` → «Mujer»); el valor que viaja en filtros no cambia. |
 | lib/supabase/config.ts | `isSupabaseAuthEnabled()` y config de Supabase para el cliente. |

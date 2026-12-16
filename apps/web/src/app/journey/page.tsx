@@ -23,6 +23,7 @@ import FocusPicker from "../../features/journey/components/FocusPicker";
 import type { JourneyModel } from "../../features/journey/data/journeySchema";
 import { pctEs, pts, signedPts, stageName } from "../../features/journey/data/stageNames";
 import { pick, useLang, type Lang } from "../../lib/i18n";
+import { BRANDS_MODE_STORAGE_KEY, brandsModeParamsFromStorage, resolveBrandsMode } from "../../lib/brands-mode";
 import { genderLabel } from "../../lib/demographic-labels";
 import { serverMessagePair } from "../../lib/server-messages";
 
@@ -63,7 +64,6 @@ type JourneyTableMultiPayload = {
 };
 
 
-const BRANDS_MODE_STORAGE_KEY = "bbs_brands_mode";
 
 const toNonEmptyString = (value: unknown): string | null => {
   if (typeof value !== "string") return null;
@@ -585,40 +585,14 @@ export default function JourneyPage() {
   useEffect(() => {
     const includeAd = searchParams.get("include_ad_awareness");
     setIncludeAdAwareness(includeAd === "1");
-    const sharedBrandsMode = searchParams.get("brands_mode");
-    if (sharedBrandsMode === "enable") {
-      setBrandsEnabled(true);
-    } else if (sharedBrandsMode === "disable") {
-      setBrandsEnabled(false);
-    } else {
-      const legacyEnabled = searchParams.get("journey_brands") === "1";
-      if (legacyEnabled) {
-        setBrandsEnabled(true);
-      } else if (typeof window !== "undefined") {
-        const stored = window.localStorage.getItem(BRANDS_MODE_STORAGE_KEY);
-        setBrandsEnabled(stored === "enable");
-      } else {
-        setBrandsEnabled(false);
-      }
-    }
+    const stored = typeof window !== "undefined" ? window.localStorage.getItem(BRANDS_MODE_STORAGE_KEY) : null;
+    setBrandsEnabled(resolveBrandsMode(searchParams, "journey", stored) === "enable");
   }, [searchParams]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const hasShared = searchParams.has("brands_mode");
-    const hasLegacy = searchParams.has("journey_brands") || searchParams.has("network_brands");
-    if (hasShared || hasLegacy) return;
-    const stored = window.localStorage.getItem(BRANDS_MODE_STORAGE_KEY);
-    if (stored !== "enable" && stored !== "disable") return;
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("brands_mode", stored);
-    if (stored === "enable") {
-      params.set("journey_brands", "1");
-      params.set("network_brands", "enable");
-    } else {
-      params.delete("journey_brands");
-      params.set("network_brands", "disable");
-    }
+    const params = brandsModeParamsFromStorage(searchParams, window.localStorage.getItem(BRANDS_MODE_STORAGE_KEY));
+    if (!params) return;
     router.replace(`${pathname}${params.toString() ? `?${params.toString()}` : ""}`, { scroll: false });
   }, [pathname, router, searchParams]);
 

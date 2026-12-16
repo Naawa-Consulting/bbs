@@ -18,6 +18,7 @@ import type { DNViewMode } from "../../components/demand-network/views/types";
 import { ChipToggleGroup, Toolbar } from "../../components/demand-network/ControlsToolbar";
 import { useScope, type StudyOption } from "../../components/layout/ScopeProvider";
 import { pick, useLang, type Lang } from "../../lib/i18n";
+import { BRANDS_MODE_STORAGE_KEY, brandsModeParamsFromStorage, resolveBrandsMode, type BrandsMode } from "../../lib/brands-mode";
 import { localizeServerMessage, localizeServerNotice } from "../../lib/server-messages";
 import { isSmallBase, SMALL_BASE_MARK, SMALL_BASE_N } from "../../lib/sample-size";
 import { getLinkBase } from "../../components/demand-network/views/helpers";
@@ -92,10 +93,8 @@ const VIEW_OPTIONS: Array<{ label: { es: string; en: string }; value: DNViewMode
 type LoadState = "idle" | "loading" | "error";
 
 type MetricKey = (typeof METRICS)[number];
-type BrandsMode = "enable" | "disable";
 type BenchmarkGroupLevel = "sector" | "subsector" | "category" | "selection_benchmark";
 
-const BRANDS_MODE_STORAGE_KEY = "bbs_brands_mode";
 
 const metricLabel = (metric: MetricKey, lang: Lang) => {
   switch (metric) {
@@ -454,9 +453,8 @@ export default function DemandNetworkPage() {
   const { scope, studies, dateOptions } = useScope();
   const advancedOpen = searchParams.get("scope_advanced") === "1";
   const brandsModeFromQuery: BrandsMode = (() => {
-    const shared = searchParams.get("brands_mode");
-    if (shared === "enable" || shared === "disable") return shared;
-    return searchParams.get("network_brands") === "enable" ? "enable" : "disable";
+    // La preferencia guardada entra por la URL (efecto de abajo); aquí solo cuenta la URL.
+    return resolveBrandsMode(searchParams, "network", null);
   })();
   const [metric, setMetric] = useState<MetricKey>("recall");
   const [viewMode, setViewMode] = useState<DNViewMode>("radial");
@@ -504,16 +502,8 @@ export default function DemandNetworkPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const hasShared = searchParams.has("brands_mode");
-    const hasLegacy = searchParams.has("network_brands") || searchParams.has("journey_brands");
-    if (hasShared || hasLegacy) return;
-    const stored = window.localStorage.getItem(BRANDS_MODE_STORAGE_KEY);
-    if (stored !== "enable" && stored !== "disable") return;
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("brands_mode", stored);
-    params.set("network_brands", stored);
-    if (stored === "enable") params.set("journey_brands", "1");
-    else params.delete("journey_brands");
+    const params = brandsModeParamsFromStorage(searchParams, window.localStorage.getItem(BRANDS_MODE_STORAGE_KEY));
+    if (!params) return;
     router.replace(`${pathname}${params.toString() ? `?${params.toString()}` : ""}`, { scroll: false });
   }, [pathname, router, searchParams]);
 

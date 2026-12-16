@@ -72,11 +72,12 @@ _(vacío — mover aquí lo que se esté trabajando)_
 - Normalizar claves y centralizar el caché TTL; `meta` con tiempos estándar (collect/query/aggregate/total
   + filas leídas); respuestas progresivas (benchmark primero, detalle después), sobre todo en Tendencias.
 
-### [B-018] Calidad del frontend
-- **Tipo:** deuda · **Origen:** backlog de optimización del README
-- `npm run lint` sin el asistente interactivo la primera vez; pruebas de regresión de la semántica de
-  filtros (OR/AND demográfico, años, modo marcas compartido); mover transformaciones pesadas a
-  selectores memoizados.
+### [B-018] Calidad del frontend (resto)
+- **Tipo:** deuda · **Origen:** backlog de optimización del README · lint y pruebas hechos el 2026-12-16
+- Quedan 13 avisos `react-hooks/exhaustive-deps` (Journey, Admin, Agente, Datos, Tendencias, ScopeBar):
+  revisarlos uno por uno sin romper las guardas de carrera. Mover transformaciones pesadas de las páginas a
+  selectores memoizados y probados. Pruebas de la privacidad de marcas (`collapseTrackingBrands`,
+  agregación de Journey) y de `attachTrackingBases`.
 
 ### [B-019] Optimizaciones solo de `legacy` (diferidas)
 - **Tipo:** deuda · **Origen:** 2026-09-01
