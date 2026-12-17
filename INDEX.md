@@ -29,7 +29,7 @@ estructura.
 ## [apps/web/](apps/web/) — Frontend Next.js
 | Archivo | Descripción |
 |---|---|
-| package.json | Scripts (`dev`/`build`/`lint`/`start`/`test`) y dependencias (Next 14, ECharts, Radix, Supabase JS, xlsx; vitest en dev). |
+| package.json | Scripts (`dev`/`build`/`lint`/`start`/`test`) y dependencias (Next 15.5, React 19, ECharts, Radix, Supabase JS, xlsx; vitest en dev). `overrides.postcss` fuerza el postcss interno de Next a la versión del proyecto (B-029). |
 | .eslintrc.json | ESLint `next/core-web-vitals`; `no-img-element` apagado (logos SVG). B-018. |
 | vitest.config.mts | Pruebas unitarias (`npm test`): `src/**/*.test.ts`, entorno node. B-018. |
 | next.config.js | Rewrites `/analytics/*`, `/filters/*`, `/network` → `/api/*` (desacopla frontend del data source activo). |

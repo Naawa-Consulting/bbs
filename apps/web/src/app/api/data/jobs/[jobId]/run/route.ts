@@ -61,7 +61,7 @@ async function readJsonSafe(response: Response) {
 
 export async function POST(
   request: NextRequest,
-  context: { params: { jobId: string } }
+  context: { params: Promise<{ jobId: string }> }
 ) {
   const authz = await getRequestAuthz(request);
   const authRequired = (process.env.BBS_AUTH_MODE || "off").toLowerCase() === "supabase";
@@ -72,7 +72,7 @@ export async function POST(
     return NextResponse.json({ detail: "Forbidden: insufficient permissions" }, { status: 403 });
   }
 
-  const jobId = context.params.jobId;
+  const jobId = (await context.params).jobId;
   if (!isValidUuid(jobId)) {
     return NextResponse.json({ detail: "Invalid job id." }, { status: 400 });
   }

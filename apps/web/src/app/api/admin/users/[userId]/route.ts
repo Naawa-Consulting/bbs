@@ -24,12 +24,12 @@ async function requireAdminAccess(request: NextRequest) {
 
 export async function PATCH(
   request: NextRequest,
-  context: { params: { userId: string } }
+  context: { params: Promise<{ userId: string }> }
 ) {
   const { denied } = await requireAdminAccess(request);
   if (denied) return denied;
 
-  const userId = context.params.userId;
+  const userId = (await context.params).userId;
   if (!userId) {
     return NextResponse.json({ detail: "User id is required." }, { status: 400 });
   }
@@ -80,12 +80,12 @@ export async function PATCH(
 
 export async function DELETE(
   request: NextRequest,
-  context: { params: { userId: string } }
+  context: { params: Promise<{ userId: string }> }
 ) {
   const { denied, authz } = await requireAdminAccess(request);
   if (denied) return denied;
 
-  const userId = context.params.userId;
+  const userId = (await context.params).userId;
   if (!userId) {
     return NextResponse.json({ detail: "User id is required." }, { status: 400 });
   }

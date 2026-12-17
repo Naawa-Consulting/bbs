@@ -20,12 +20,12 @@ async function loadConversationMessages(conversationId: string) {
 
 export async function GET(
   request: NextRequest,
-  context: { params: { conversationId: string } }
+  context: { params: Promise<{ conversationId: string }> }
 ) {
   const { denied, authz } = await requireAgentAccess(request);
   if (denied) return denied;
 
-  const conversationId = context.params.conversationId;
+  const conversationId = (await context.params).conversationId;
   const ownership = await ensureConversationOwner(conversationId, authz);
   if (!ownership.ok) {
     return NextResponse.json({ detail: ownership.detail }, { status: ownership.status });
@@ -40,12 +40,12 @@ export async function GET(
 
 export async function POST(
   request: NextRequest,
-  context: { params: { conversationId: string } }
+  context: { params: Promise<{ conversationId: string }> }
 ) {
   const { denied, authz } = await requireAgentAccess(request);
   if (denied) return denied;
 
-  const conversationId = context.params.conversationId;
+  const conversationId = (await context.params).conversationId;
   const ownership = await ensureConversationOwner(conversationId, authz);
   if (!ownership.ok) {
     return NextResponse.json({ detail: ownership.detail }, { status: ownership.status });

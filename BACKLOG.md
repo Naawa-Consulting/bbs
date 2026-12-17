@@ -57,9 +57,22 @@ _(vacío — mover aquí lo que se esté trabajando)_
 - **Tipo:** deuda · **Origen:** 2026-09-01
 - Hoy aparece como 500. Mismo patrón que `_retry_storage`. Solo afecta al modo `legacy`.
 
-### [B-015] 73 alertas de Dependabot
-- **Tipo:** deuda · **Origen:** 2026-12-02
-- Revisar cuáles afectan a producción (web en Vercel) y actualizar.
+### [B-032] Lint con ESLint 9 y config plana
+- **Tipo:** deuda · **Origen:** B-029 · 2026-12-16
+- `next lint` está obsoleto en Next 15.5 y desaparece en 16; ESLint 8 ya no recibe soporte. Pasar a
+  `eslint .` con `eslint.config.mjs` (`eslint-config-next` plana) y quitar los avisos de dev que arrastra
+  ESLint 8 en `npm audit`. Antes de cualquier salto a Next 16.
+
+### [B-030] ECharts 6
+- **Tipo:** deuda (seguridad) · **Origen:** B-015 · 2026-12-16
+- ECharts < 6.1 tiene un XSS (moderado) al renderizar texto no confiable; aquí los textos salen de la base
+  propia. La 6 cambia el tema por defecto: subir junto con una revisión visual de todas las gráficas.
+
+### [B-031] Dependencias Python de la API (`legacy`)
+- **Tipo:** deuda (seguridad) · **Origen:** B-015 · 2026-12-16
+- `python-multipart==0.0.9` y el Starlette que trae `fastapi==0.110.3` tienen CVE conocidos (DoS al parsear
+  formularios). Solo afecta al modo `legacy`, que no corre en producción. No se pudo auditar desde aquí (sin
+  acceso a PyPI): correr `pip-audit` en `services/api` y subir versiones con las pruebas de `unittest`.
 
 ### [B-016] Orden determinista en `bbs_network`
 - **Tipo:** deuda · **Origen:** 2026-09-02

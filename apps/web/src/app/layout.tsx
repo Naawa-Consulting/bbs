@@ -42,9 +42,9 @@ export const metadata = {
   description: "Brand Benchmark Suite",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // El idioma se lee aquí (servidor) para que la página llegue ya traducida, sin parpadeo.
-  const lang = normalizeLang(cookies().get(LANG_COOKIE)?.value);
+  const lang = normalizeLang((await cookies()).get(LANG_COOKIE)?.value);
   return (
     <html lang={lang} className={`${sans.variable} ${serif.variable}`}>
       <body className="min-h-screen bg-papel font-sans text-tinta">

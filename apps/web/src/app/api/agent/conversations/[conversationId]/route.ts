@@ -6,12 +6,12 @@ export const dynamic = "force-dynamic";
 
 export async function DELETE(
   request: NextRequest,
-  context: { params: { conversationId: string } }
+  context: { params: Promise<{ conversationId: string }> }
 ) {
   const { denied, authz } = await requireAgentAccess(request);
   if (denied) return denied;
 
-  const conversationId = context.params.conversationId;
+  const conversationId = (await context.params).conversationId;
   const ownership = await ensureConversationOwner(conversationId, authz);
   if (!ownership.ok) {
     return NextResponse.json({ detail: ownership.detail, error: (ownership as { error?: unknown }).error }, { status: ownership.status });

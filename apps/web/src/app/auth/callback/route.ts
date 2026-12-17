@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL("/auth", request.url));
   }
 
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
   const response = NextResponse.redirect(new URL(next, request.url));
 
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {

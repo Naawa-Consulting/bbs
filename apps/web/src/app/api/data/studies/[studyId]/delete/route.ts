@@ -78,7 +78,7 @@ async function deleteSnapshotByStudy(studyId: string) {
 
 export async function POST(
   request: NextRequest,
-  context: { params: { studyId: string } }
+  context: { params: Promise<{ studyId: string }> }
 ) {
   const authz = await getRequestAuthz(request);
   const authRequired = (process.env.BBS_AUTH_MODE || "off").toLowerCase() === "supabase";
@@ -89,7 +89,7 @@ export async function POST(
     return NextResponse.json({ detail: "Forbidden: only owner/admin can delete studies." }, { status: 403 });
   }
 
-  const studyId = slugifyStudyId(context.params.studyId || "");
+  const studyId = slugifyStudyId((await context.params).studyId || "");
   if (!studyId) {
     return NextResponse.json({ detail: "Invalid study id." }, { status: 400 });
   }

@@ -43,9 +43,9 @@ function unsupported(pathname: string) {
 
 export async function GET(
   request: NextRequest,
-  context: { params: { path: string[] } }
+  context: { params: Promise<{ path: string[] }> }
 ) {
-  const pathWithQuery = resolvePath(request, context.params.path || []);
+  const pathWithQuery = resolvePath(request, (await context.params).path || []);
   const pathname = pathWithQuery.split("?")[0];
   if (getDataSource() === "legacy" || isAlwaysLegacyPath(pathname)) {
     return forwardLegacy(request, pathWithQuery, { method: "GET" });
@@ -55,9 +55,9 @@ export async function GET(
 
 export async function POST(
   request: NextRequest,
-  context: { params: { path: string[] } }
+  context: { params: Promise<{ path: string[] }> }
 ) {
-  const pathWithQuery = resolvePath(request, context.params.path || []);
+  const pathWithQuery = resolvePath(request, (await context.params).path || []);
   const pathname = pathWithQuery.split("?")[0];
   if (getDataSource() === "legacy" || isAlwaysLegacyPath(pathname)) {
     const authz = await getRequestAuthz(request);
