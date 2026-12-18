@@ -121,6 +121,26 @@ export async function supabaseAuthAdmin(
   return { response, data };
 }
 
+/** Endpoints de Auth fuera de /admin (`invite`, `recover`) con la clave de servicio. */
+export async function supabaseAuthService(path: string, body: unknown) {
+  const { url, serviceRoleKey } = getSupabaseAdminConfig();
+  const response = await fetchWithRetry(`${url}/auth/v1/${path.replace(/^\/+/, "")}`, {
+    method: "POST",
+    headers: withAuthHeaders(serviceRoleKey, { "Content-Type": "application/json" }),
+    body: JSON.stringify(body),
+  });
+  const text = await response.text();
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = text;
+    }
+  }
+  return { response, data };
+}
+
 export async function supabaseAdminStorageUpload(
   bucket: string,
   storagePath: string,

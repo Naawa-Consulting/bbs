@@ -499,7 +499,13 @@ export function getAdminUsersDetailed() {
   return requestDetailedLocal("/api/admin/users");
 }
 
-export function createAdminUserDetailed(payload: { email: string; role: "owner" | "admin" | "analyst" | "viewer" }) {
+export function createAdminUserDetailed(payload: {
+  email: string;
+  role: "owner" | "admin" | "analyst" | "viewer";
+  lang?: "es" | "en";
+  can_toggle_brands?: boolean;
+  scopes?: { market_sector: string[]; market_subsector: string[]; market_category: string[] };
+}) {
   return requestDetailedLocal("/api/admin/users", {
     method: "POST",
     body: JSON.stringify(payload),
@@ -519,6 +525,13 @@ export function patchAdminUserRoleDetailed(
 export function deleteAdminUserDetailed(userId: string) {
   return requestDetailedLocal(`/api/admin/users/${encodeURIComponent(userId)}`, {
     method: "DELETE",
+  });
+}
+
+export function resendAdminUserInviteDetailed(userId: string, payload: { lang?: "es" | "en" } = {}) {
+  return requestDetailedLocal(`/api/admin/users/${encodeURIComponent(userId)}/invite`, {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
 }
 

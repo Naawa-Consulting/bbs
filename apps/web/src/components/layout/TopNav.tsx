@@ -190,6 +190,18 @@ export default function TopNav() {
             {t("Ayuda", "Help")}
           </button>
           {authEnabled ? (
+            <Link
+              href="/account"
+              aria-label={t("Mi cuenta", "My account")}
+              title={t("Mi cuenta", "My account")}
+              className={`flex h-9 items-center border border-calor-3 px-3.5 text-sm font-medium text-humo transition-colors hover:bg-white/10 focus-visible:outline-liquen ${
+                isActive("/account") ? "bg-white/10" : "bg-transparent"
+              }`}
+            >
+              {t("Mi cuenta", "My account")}
+            </Link>
+          ) : null}
+          {authEnabled ? (
             <button
               type="button"
               onClick={handleLogout}

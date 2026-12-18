@@ -2,7 +2,7 @@
 
 Mapa completo de carpetas y archivos del proyecto. Se actualiza en automático — ver protocolo en [CLAUDE.md](CLAUDE.md).
 
-**Última actualización:** 2026-12-16
+**Última actualización:** 2026-12-18
 
 **Excluidos de este índice:** `node_modules/`, `.next/`, `.venv/`, `__pycache__/`, `.pytest_cache/`,
 `*.pyc`, `apps/web/tsconfig.tsbuildinfo`, archivos `.env*`. La carpeta **`data/`** completa está
@@ -49,10 +49,11 @@ estructura.
 | journey/page.tsx | Página Journey (funnel, benchmarks, heatmap). |
 | demand-network/page.tsx | Página Network: encabezado, barra de vistas (Red, Matriz, Flujo, Por sector, En el tiempo) con Agrupar / Resaltar / Métrica. |
 | tracking/page.tsx | Página Tracking (comparación por periodo). |
-| admin/page.tsx | Panel Admin — usuarios, roles y alcances. |
+| admin/page.tsx | Centro de usuarios (B-020): lista con búsqueda y filtros por rol/estado, invitación completa (rol, idioma del correo, marcas, alcances), reenvío de invitación o enlace de contraseña, explicación de roles y alcances en árbol. |
+| account/page.tsx | Mi cuenta (B-021): cambio de contraseña con la actual e idioma de los correos (`user_metadata.lang`). |
 | data/page.tsx, data/components/DataOpsPanel.tsx | Página `/data` — UI operativa de ingesta: sube `.sav`, corre jobs, publica versiones a Supabase. |
 | agent/page.tsx | UI de chat del Agente BBS. |
-| auth/page.tsx | Formulario de login (magic link). |
+| auth/page.tsx | Login con contraseña y «Recuperar contraseña». |
 | auth/reset/page.tsx | Reseteo de contraseña/sesión. |
 | auth/callback/route.ts | Intercambio de código de sesión de Supabase. |
 
@@ -72,6 +73,8 @@ Todo el frontend pasa por aquí; nunca se llama a FastAPI o Supabase directo des
 | `_lib/network-taxonomy.ts` | `coherentBrandTriple`: terna sector–subsector–categoría completa por marca en Network (B-008). Con prueba. |
 | `_lib/sample-bases.ts` | Base de personas para el aviso de muestra chica (B-003): pide estudio × marca a `bbs_journey_table_multi`; `basesByBrand` para Network, `attachTrackingBases` para Tendencias. Solo modo `supabase`. |
 | `_lib/demographics.ts` | `expandNseInQuery`/`expandNseInPayload` — expande grupos NSE (AB/C/DE) a valores crudos. |
+| `_lib/admin-users.ts` | Estado visible de una cuenta (`invited`/`active`/`disabled`) e idioma de correo. Con prueba. |
+| `_lib/user-access.ts` | `saveUserAccess` (permiso de marcas + alcances, compartido por invitación y edición) y `loadScopeTaxonomy`. |
 | `_lib/supabase-admin.ts` | Cliente Postgrest/Auth admin de Supabase (service role) para rutas admin/data. |
 | `analytics/journey/table_multi/route.ts` | Gateway Journey — aplica scope, market lens, NSE, delega a `handleWithDataSource`. |
 | `analytics/touchpoints/table_multi/route.ts` | Gateway Network/touchpoints (mismo patrón). |
@@ -80,7 +83,8 @@ Todo el frontend pasa por aquí; nunca se llama a FastAPI o Supabase directo des
 | `filters/options/{studies,taxonomy,demographics,date}/route.ts` | Opciones para la Scope Bar. |
 | `filters/options/brands/route.ts` | Opciones de marca para la Scope Bar (POST). Reemplazó el patrón de pedir la agregación completa de touchpoints y quedarse solo con `row.brand`; aplica access-scope + market lens y devuelve solo nombres. |
 | `auth/me/route.ts` | Devuelve el `authz` resuelto del usuario actual (rol, permisos, scopes). |
-| `admin/users/route.ts` | Lista/crea usuarios (Supabase Auth admin). |
+| `admin/users/route.ts` | Lista usuarios (con estado e idioma) y la taxonomía para el árbol; invita con rol, idioma, marcas y alcances. |
+| `admin/users/[userId]/invite/route.ts` | Reenvía la invitación (pendientes) o un enlace de contraseña (activos), en el idioma del usuario. |
 | `admin/users/[userId]/route.ts` | Actualiza rol de un usuario. |
 | `admin/users/[userId]/access/route.ts` | Actualiza scopes de acceso (sector/subsector/categoría) de un usuario. |
 | `data/upload/route.ts` | Sube un archivo `.sav` a `uploaded_files` (Supabase) para ingesta. |
@@ -114,6 +118,7 @@ Todo el frontend pasa por aquí; nunca se llama a FastAPI o Supabase directo des
 | layout/TopNav.tsx | Navegación superior; oculta ítems según `authz.role`/`is_admin_module_allowed`. |
 | layout/ScopeBar.tsx | Barra de filtros globales (Sector/Subsector/Categoría, Brands, demo, años). |
 | layout/ScopeProvider.tsx | Contexto React de la Scope Bar; carga opciones y ejecuta queries de Journey/Touchpoints. |
+| admin/ScopeTree.tsx | Árbol de alcances con búsqueda y «Seleccionar todo» del centro de usuarios (B-020). |
 | demand-network/ControlsToolbar.tsx | Controles del panel avanzado de Network (marcas, métrica, opciones del grafo). |
 | demand-network/graphUtils.ts | Utilidades de layout/cálculo del grafo. |
 | demand-network/views/RadialNetworkView.tsx | Vista «Red»: red radial marcas ↔ touchpoints sobre Verde Marca, panel de lectura y cifras. |
@@ -156,6 +161,7 @@ Todo el frontend pasa por aquí; nunca se llama a FastAPI o Supabase directo des
 | *.test.ts | Pruebas vitest junto a cada módulo probado (`lib/`, `app/api/_lib/`). |
 | lib/scope-query.ts | Alcance global ↔ URL: `ScopeState`, `DEFAULT_SCOPE`, `MANAGED_KEYS`, `parseScopeFromQuery`, `createManagedQuery` (B-018). Con prueba. |
 | lib/brands-mode.ts | Modo marcas compartido Journey/Network: `resolveBrandsMode` (URL > heredado > guardado) y `brandsModeParamsFromStorage` (B-018). Con prueba. |
+| lib/scope-tree.ts | Árbol de alcances Sector → Subsector → Categoría: estados (heredado/parcial), selección mínima, «Seleccionar todo», búsqueda. Con prueba. |
 | lib/sample-size.ts | Aviso de muestra chica (B-003): umbral `SMALL_BASE_N` = 30, marca `†`, `isSmallBase`, líneas de tooltip y nota al pie. |
 | lib/demographic-labels.ts | Etiqueta visible de los valores demográficos estandarizados (`Female` → «Mujer»); el valor que viaja en filtros no cambia. |
 | lib/supabase/config.ts | `isSupabaseAuthEnabled()` y config de Supabase para el cliente. |
@@ -210,6 +216,12 @@ Todo el frontend pasa por aquí; nunca se llama a FastAPI o Supabase directo des
 | run_web.ps1 | `npm install` + `npm run dev` (rutas hardcodeadas al disco del autor — ajustar `$WebRoot`). |
 | export_supabase_seed.py | Bootstrap: siembra tablas iniciales de Supabase desde outputs locales del API. |
 | export_storage_seed.py | Sube `data/landing` + `data/warehouse` (local, gitignored) al bucket de Supabase Storage — correr una sola vez antes de apuntar Render al proyecto real. |
+
+## [supabase/email-templates/](supabase/email-templates/) — correos de Supabase Auth
+| Archivo | Descripción |
+|---|---|
+| README.md | Dónde se pegan, asuntos y datos del SMTP (Resend). |
+| invite.html, recovery.html | Plantillas bilingües (por `{{ .Data.lang }}`) de invitación y recuperación, con enlace `token_hash` a `/auth/callback` (B-021). |
 
 ## [supabase/sql/](supabase/sql/) — contrato y migraciones SQL
 Migraciones numeradas, aplicadas en orden en el SQL Editor de Supabase. `001_bbs_rpc_contract.sql`

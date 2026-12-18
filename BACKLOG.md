@@ -4,7 +4,7 @@ Lo que **podría o debería pasar**: necesidades, ideas, peticiones y bugs conoc
 [BITACORA.md](BITACORA.md); el estado actual, en [README.md](README.md). Se mantiene en automático — ver
 protocolo en [CLAUDE.md](CLAUDE.md).
 
-**Última actualización:** 2026-12-16
+**Última actualización:** 2026-12-18
 
 ## Cómo se usa
 
@@ -30,7 +30,15 @@ Plantilla:
 
 ## Ahora
 
-_(vacío — mover aquí lo que se esté trabajando)_
+### [B-021] Flujos de cuenta: cerrar en producción (incluye B-020)
+- **Tipo:** petición · **Origen:** usuario · 2026-12-10
+- **Hecho (2026-12-18, ver bitácora):** centro de usuarios nuevo (B-020), Mi cuenta, plantillas bilingües,
+  dominio `bbs.naawaconsulting.com`, Resend como SMTP de Supabase, Site URL y `NEXT_PUBLIC_SITE_URL`.
+- **Falta:** commit y despliegue; pegar `supabase/email-templates/` en Supabase (Invite user y Reset password,
+  con sus asuntos); prueba de punta a punta en producción: invitar → correo en el idioma elegido → fijar
+  contraseña → entrar; reenviar; recuperar desde el login; cambiar contraseña en Mi cuenta. B-020 se cierra con
+  esta misma prueba.
+- **Hecho cuando:** todo lo anterior funciona en `bbs.naawaconsulting.com` en ambos idiomas.
 
 ## Siguiente
 
@@ -48,6 +56,17 @@ _(vacío — mover aquí lo que se esté trabajando)_
 - **Hecho cuando:** la variable existe en Vercel y su actualización forma parte del proceso de carga.
 
 ## Ideas
+
+### [B-033] Recuperar contraseña en el idioma de la interfaz
+- **Tipo:** mejora · **Origen:** B-021 · 2026-12-18
+- El correo de recuperación sale en el idioma guardado en `user_metadata.lang` (inglés si no hay). Quien pide
+  recuperar desde el login no tiene sesión para actualizarlo; se podría pasar el idioma de la cookie `bbs_lang`
+  por una ruta propia del gateway que actualice el metadato antes de llamar a `recover`.
+
+### [B-034] Usuarios que nunca entraron
+- **Tipo:** idea · **Origen:** revisión de Admin · 2026-12-18
+- 6 de 13 usuarios nunca han iniciado sesión. Revisar con el usuario si se reenvía la invitación (ya se puede
+  desde Admin) o se dan de baja.
 
 ### [B-006] Optimizar Tendencias con filtros
 - **Tipo:** mejora · **Origen:** 2026-09-02
@@ -96,32 +115,6 @@ _(vacío — mover aquí lo que se esté trabajando)_
 - **Tipo:** deuda · **Origen:** 2026-09-01
 - Servicio de agregación por estudio compartido en `analytics.py`, agregación temporal en una pasada y
   memoización de `SupabaseStorage.read_bytes`. **Retomar solo si producción vuelve a `legacy`.**
-
-### [B-020] Mejorar la experiencia del centro de administración de usuarios
-- **Tipo:** petición
-- **Origen:** usuario · 2026-12-10
-- **Por qué importa:** administrar usuarios, roles y alcances (sector / subsector / categoría) debe ser
-  fácil y claro para quien opera la plataforma. Hoy vive en `/admin`
-  (`api/admin/users/*`, `api/admin/users/[userId]/access`).
-- **Hecho cuando:** por definir — revisar el flujo actual con el usuario y acordar qué cambia.
-
-### [B-021] Flujos de cuenta: invitación, contraseña y recuperación
-- **Tipo:** petición
-- **Origen:** usuario · 2026-12-10
-- **Por qué importa:** dar de alta y mantener cuentas sin intervención manual. Incluye: invitar usuarios
-  por correo, que el invitado genere su contraseña, cambio de contraseña desde la cuenta y recuperación.
-  Ya existen piezas: login con contraseña y recuperación por correo (`app/auth/page.tsx`), página para
-  fijar contraseña (`app/auth/reset`) y el callback acepta `invite` y `recovery`
-  (`app/auth/callback/route.ts`). Falta la invitación desde Admin, el cambio de contraseña con sesión
-  iniciada y revisar todo de extremo a extremo (correos de Supabase, bilingüe, estilo naawa).
-- **Decidido (2026-12-16):** plataforma en `bbs.naawaconsulting.com` (Vercel); correos desde
-  `noreply@bbs.naawaconsulting.com` vía Resend como SMTP de Supabase, respuestas a `hello@naawaconsulting.com`.
-  El DNS está en Cloudflare y el correo del dominio raíz en Microsoft 365 (el subdominio no toca su SPF).
-  La invitación desde Admin ya existe (`api/admin/users` POST); falta: SMTP + plantillas bilingües con
-  enlace `token_hash`, idioma en la invitación, cambio de contraseña con sesión iniciada y prueba completa.
-  Toca al usuario: dominio en Resend + registros en Cloudflare, dominio en Vercel, clave SMTP y URLs en Supabase.
-- **Hecho cuando:** un admin invita a alguien desde `/admin`; el invitado recibe el correo, fija su
-  contraseña y entra; cualquier usuario puede cambiar su contraseña y recuperarla si la olvida.
 
 ### [B-028] Bases de muestra en las RPC (y en modo legacy)
 - **Tipo:** deuda

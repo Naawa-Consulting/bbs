@@ -1,17 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestAuthz } from "../../_lib/authz";
 import { getSupabaseAdminConfig, supabaseAdminPostgrest, supabaseAuthAdmin } from "../../_lib/supabase-admin";
+import { adminUserStatus, emailLang, type AuthAdminUser } from "../../_lib/admin-users";
+import { loadScopeTaxonomy, saveUserAccess, type UserScopesInput } from "../../_lib/user-access";
 
 export const dynamic = "force-dynamic";
-
-type AuthAdminUser = {
-  id?: string;
-  email?: string | null;
-  created_at?: string | null;
-  last_sign_in_at?: string | null;
-  email_confirmed_at?: string | null;
-  banned_until?: string | null;
-};
 
 const ALLOWED_ROLES = new Set(["owner", "admin", "analyst", "viewer"]);
 
@@ -68,11 +61,12 @@ export async function GET(request: NextRequest) {
   const { denied } = await requireAdminAccess(request);
   if (denied) return denied;
 
-  const [usersResult, rolesResult, permissionsResult, scopesResult] = await Promise.all([
+  const [usersResult, rolesResult, permissionsResult, scopesResult, taxonomy] = await Promise.all([
     supabaseAuthAdmin("users?per_page=1000&page=1"),
     supabaseAdminPostgrest("user_roles?select=user_id,role"),
     supabaseAdminPostgrest("user_permissions?select=user_id,permission"),
     supabaseAdminPostgrest("user_access_scopes?select=user_id,scope_type"),
+    loadScopeTaxonomy().catch(() => []),
   ]);
 
   if (!usersResult.response.ok) {
@@ -113,9 +107,9 @@ export async function GET(request: NextRequest) {
         market_category: 0,
       };
       const type = typeof row.scope_type === "string" ? row.scope_type.toLowerCase() : "";
-      if (type === "market_sector") current.market_sector += 1;
-      if (type === "market_subsector") current.market_subsector += 1;
-      if (type === "market_category") current.market_category += 1;
+      if (type === "market_sector" || type === "sector") current.market_sector += 1;
+      if (type === "market_subsector" || type === "subsector") current.market_subsector += 1;
+      if (type === "market_category" || type === "category") current.market_category += 1;
       scopeCountsByUser.set(row.user_id, current);
     }
   }
@@ -127,14 +121,18 @@ export async function GET(request: NextRequest) {
       const id = typeof user.id === "string" ? user.id : "";
       if (!id) return null;
       const role = normalizeRole(roleByUser.get(id));
+      const status = adminUserStatus(user);
       return {
         id,
         email: typeof user.email === "string" ? user.email : null,
         role,
+        status,
+        lang: emailLang(user.user_metadata?.lang),
         created_at: user.created_at ?? null,
+        invited_at: user.invited_at ?? null,
         last_sign_in_at: user.last_sign_in_at ?? null,
         email_confirmed_at: user.email_confirmed_at ?? null,
-        disabled: Boolean(user.banned_until),
+        disabled: status === "disabled",
         can_toggle_brands: role === "owner" || role === "admin" || canToggleByUser.has(id),
         scope_counts: scopeCountsByUser.get(id) || { market_sector: 0, market_subsector: 0, market_category: 0 },
       };
@@ -146,28 +144,37 @@ export async function GET(request: NextRequest) {
       return emailA.localeCompare(emailB);
     });
 
-  return NextResponse.json({ items });
+  return NextResponse.json({ items, taxonomy });
 }
 
 export async function POST(request: NextRequest) {
   const { denied } = await requireAdminAccess(request);
   if (denied) return denied;
 
-  const payload = (await request.json().catch(() => ({}))) as { email?: string; role?: string };
+  // B-020: la invitación trae rol, idioma de los correos, permiso de marcas y alcances en un solo paso.
+  const payload = (await request.json().catch(() => ({}))) as {
+    email?: string;
+    role?: string;
+    lang?: string;
+    can_toggle_brands?: boolean;
+    scopes?: UserScopesInput;
+  };
   const email = typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "";
   const role = normalizeRole(payload.role);
-  if (!email) {
-    return NextResponse.json({ detail: "Email is required." }, { status: 400 });
+  const lang = emailLang(payload.lang);
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return NextResponse.json({ detail: "A valid email is required." }, { status: 400 });
   }
 
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/+$/, "");
+  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || request.nextUrl.origin).replace(/\/+$/, "");
   const redirectTo = `${siteUrl}/auth/callback?next=${encodeURIComponent("/auth/reset")}`;
 
   const inviteResult = await supabaseAuthRequest("invite", {
     method: "POST",
     body: {
       email,
-      data: { invited_by_bbs_admin: true },
+      // Las plantillas de correo de Supabase eligen idioma con {{ .Data.lang }}.
+      data: { invited_by_bbs_admin: true, lang },
       redirect_to: redirectTo,
     },
   });
@@ -218,18 +225,26 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  await supabaseAdminPostgrest("user_roles?on_conflict=user_id", {
+  const roleResult = await supabaseAdminPostgrest("user_roles?on_conflict=user_id", {
     method: "POST",
     headers: { Prefer: "resolution=merge-duplicates,return=representation" },
     body: [{ user_id: userId, role }],
   });
+  const access = await saveUserAccess(userId, { can_toggle_brands: payload.can_toggle_brands, scopes: payload.scopes });
+  // La invitación ya salió: si el rol o los accesos no se guardaron se avisa, pero sin error, para corregir
+  // desde el detalle del usuario en lugar de reinvitar.
+  const warnings: string[] = [];
+  if (!roleResult.response.ok) warnings.push("role");
+  if (!access.ok) warnings.push("access");
 
   return NextResponse.json({
     ok: true,
+    warnings,
     user: {
       id: userId,
       email,
       role,
+      lang,
     },
     invite: {
       sent: true,

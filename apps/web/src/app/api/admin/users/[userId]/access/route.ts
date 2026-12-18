@@ -1,32 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestAuthz } from "../../../../_lib/authz";
 import { supabaseAdminPostgrest } from "../../../../_lib/supabase-admin";
+import { normalizeStrings, saveUserAccess } from "../../../../_lib/user-access";
 
 export const dynamic = "force-dynamic";
-
-function normalizeStrings(values: unknown): string[] {
-  if (!Array.isArray(values)) return [];
-  return Array.from(
-    new Set(
-      values
-        .map((value) => (typeof value === "string" ? value.trim() : ""))
-        .filter(Boolean)
-    )
-  ).sort();
-}
-
-function isScopeTypeConstraintError(error: unknown) {
-  if (!error || typeof error !== "object") return false;
-  const payload = error as { code?: string; message?: string; details?: string; hint?: string };
-  const code = typeof payload.code === "string" ? payload.code : "";
-  const details = `${payload.message || ""} ${payload.details || ""} ${payload.hint || ""}`.toLowerCase();
-  return (
-    code === "23514" ||
-    code === "PGRST204" ||
-    details.includes("scope_type") ||
-    details.includes("check constraint")
-  );
-}
 
 async function requireAdminAccess(request: NextRequest) {
   const authz = await getRequestAuthz(request);
@@ -82,11 +59,13 @@ export async function GET(
     }
   }
 
+  let taxonomy: Array<{ sector: string; subsector: string; category: string }> = [];
   const available = { market_sector: [] as string[], market_subsector: [] as string[], market_category: [] as string[] };
   if (Array.isArray(effectiveTaxonomyResult.data)) {
     const sectorSet = new Set<string>();
     const subsectorSet = new Set<string>();
     const categorySet = new Set<string>();
+    const tripleSet = new Set<string>();
     for (const row of effectiveTaxonomyResult.data as Array<{
       market_sector?: string | null;
       market_subsector?: string | null;
@@ -99,6 +78,8 @@ export async function GET(
       const subsector = row.market_subsector || row.subsector;
       const category = row.market_category || row.category;
       if (typeof sector === "string" && sector.trim()) sectorSet.add(sector.trim());
+      // Ternas para el árbol de alcances (B-020); las listas planas de abajo se conservan.
+      tripleSet.add(JSON.stringify([sector?.trim() || "", subsector?.trim() || "", category?.trim() || ""]));
       if (typeof row.market_subsector === "string" && row.market_subsector.trim()) {
         subsectorSet.add(row.market_subsector.trim());
       }
@@ -115,6 +96,10 @@ export async function GET(
     available.market_sector = Array.from(sectorSet).sort();
     available.market_subsector = Array.from(subsectorSet).sort();
     available.market_category = Array.from(categorySet).sort();
+    taxonomy = Array.from(tripleSet).map((value) => {
+      const [sector, subsector, category] = JSON.parse(value) as [string, string, string];
+      return { sector, subsector, category };
+    });
   }
 
   return NextResponse.json({
@@ -126,6 +111,7 @@ export async function GET(
       market_category: normalizeStrings(scopes.market_category),
     },
     available,
+    taxonomy,
   });
 }
 
@@ -146,96 +132,15 @@ export async function PATCH(
     scopes?: { market_sector?: string[]; market_subsector?: string[]; market_category?: string[] };
   };
 
-  const canToggleBrands = Boolean(payload.can_toggle_brands);
-  const sector = normalizeStrings(payload.scopes?.market_sector ?? []);
-  const subsector = normalizeStrings(payload.scopes?.market_subsector ?? []);
-  const category = normalizeStrings(payload.scopes?.market_category ?? []);
-
-  const deletePerms = await supabaseAdminPostgrest(`user_permissions?user_id=eq.${encodeURIComponent(userId)}`, {
-    method: "DELETE",
-  });
-  if (!deletePerms.response.ok) {
-    return NextResponse.json(
-      { detail: "Failed to clear user permissions.", error: deletePerms.data },
-      { status: deletePerms.response.status || 500 }
-    );
+  const result = await saveUserAccess(userId, payload);
+  if (!result.ok) {
+    return NextResponse.json({ detail: result.detail, error: result.error }, { status: result.status });
   }
-
-  if (canToggleBrands) {
-    const insertPerms = await supabaseAdminPostgrest("user_permissions", {
-      method: "POST",
-      headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
-      body: [{ user_id: userId, permission: "brands.toggle" }],
-    });
-    if (!insertPerms.response.ok) {
-      return NextResponse.json(
-        { detail: "Failed to save user permission brands.toggle.", error: insertPerms.data },
-        { status: insertPerms.response.status || 500 }
-      );
-    }
-  }
-
-  const deleteScopes = await supabaseAdminPostgrest(
-    `user_access_scopes?user_id=eq.${encodeURIComponent(userId)}`,
-    {
-      method: "DELETE",
-    }
-  );
-  if (!deleteScopes.response.ok) {
-    return NextResponse.json(
-      { detail: "Failed to clear user scopes.", error: deleteScopes.data },
-      { status: deleteScopes.response.status || 500 }
-    );
-  }
-
-  const scopeRows = [
-    ...sector.map((scope_key) => ({ user_id: userId, scope_type: "market_sector", scope_key })),
-    ...subsector.map((scope_key) => ({ user_id: userId, scope_type: "market_subsector", scope_key })),
-    ...category.map((scope_key) => ({ user_id: userId, scope_type: "market_category", scope_key })),
-  ];
-
-  if (scopeRows.length) {
-    let insertScopes = await supabaseAdminPostgrest("user_access_scopes", {
-      method: "POST",
-      headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
-      body: scopeRows,
-    });
-
-    let scopeMode: "market" | "legacy" = "market";
-    if (!insertScopes.response.ok && isScopeTypeConstraintError(insertScopes.data)) {
-      const legacyRows = [
-        ...sector.map((scope_key) => ({ user_id: userId, scope_type: "sector", scope_key })),
-        ...subsector.map((scope_key) => ({ user_id: userId, scope_type: "subsector", scope_key })),
-        ...category.map((scope_key) => ({ user_id: userId, scope_type: "category", scope_key })),
-      ];
-      insertScopes = await supabaseAdminPostgrest("user_access_scopes", {
-        method: "POST",
-        headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
-        body: legacyRows,
-      });
-      scopeMode = "legacy";
-    }
-
-    if (!insertScopes.response.ok) {
-      return NextResponse.json(
-        { detail: "Failed to save user scopes.", error: insertScopes.data },
-        { status: insertScopes.response.status || 500 }
-      );
-    }
-
-    return NextResponse.json({
-      ok: true,
-      user_id: userId,
-      can_toggle_brands: canToggleBrands,
-      scope_mode: scopeMode,
-      scopes: { market_sector: sector, market_subsector: subsector, market_category: category },
-    });
-  }
-
   return NextResponse.json({
     ok: true,
     user_id: userId,
-    can_toggle_brands: canToggleBrands,
-    scopes: { market_sector: sector, market_subsector: subsector, market_category: category },
+    can_toggle_brands: Boolean(payload.can_toggle_brands),
+    scope_mode: result.scope_mode,
+    scopes: result.scopes,
   });
 }

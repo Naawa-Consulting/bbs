@@ -176,8 +176,11 @@ export interface AdminUserItem {
   id: string;
   email: string | null;
   role: BbsRole;
+  status?: "invited" | "active" | "disabled";
+  lang?: "es" | "en";
   disabled?: boolean;
   created_at: string | null;
+  invited_at?: string | null;
   last_sign_in_at: string | null;
   email_confirmed_at: string | null;
   can_toggle_brands: boolean;
@@ -201,6 +204,7 @@ export interface UserAccessPayload {
     market_subsector: string[];
     market_category: string[];
   };
+  taxonomy?: Array<{ sector: string; subsector: string; category: string }>;
 }
 
 export type AgentChartType = "bar" | "line" | "table";

@@ -36,6 +36,7 @@ function isProtectedPath(pathname: string) {
     pathname.startsWith("/agent") ||
     pathname.startsWith("/data") ||
     pathname.startsWith("/admin") ||
+    pathname.startsWith("/account") ||
     pathname.startsWith("/api/")
   );
 }
