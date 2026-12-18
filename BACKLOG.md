@@ -49,6 +49,13 @@ _(vacío — mover aquí lo que se esté trabajando)_
 
 ## Ideas
 
+### [B-035] Quitar la barra de filtros (Scope Bar) de páginas que no la usan
+- **Tipo:** mejora · **Origen:** usuario · 2026-12-18
+- `AppShell.tsx` muestra la `ScopeBar` en todas las páginas salvo `/auth`. En `/admin` y `/account` no filtra
+  nada: estorba y además pide opciones de alcance al cargar («Cargando opciones de alcance…»). Mostrarla solo en
+  Journey, Network y Tendencias (revisar Agente y Datos).
+- **Hecho cuando:** Admin y Mi cuenta abren sin la barra y sin pedir opciones de filtros.
+
 ### [B-033] Recuperar contraseña en el idioma de la interfaz
 - **Tipo:** mejora · **Origen:** B-021 · 2026-12-18
 - El correo de recuperación sale en el idioma guardado en `user_metadata.lang` (inglés si no hay). Quien pide
