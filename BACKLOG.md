@@ -34,8 +34,7 @@ Plantilla:
 - **Tipo:** petición · **Origen:** usuario · 2026-12-10
 - **Hecho (2026-12-18, ver bitácora):** centro de usuarios nuevo (B-020), Mi cuenta, plantillas bilingües,
   dominio `bbs.naawaconsulting.com`, Resend como SMTP de Supabase, Site URL y `NEXT_PUBLIC_SITE_URL`.
-- **Falta:** commit y despliegue; pegar `supabase/email-templates/` en Supabase (Invite user y Reset password,
-  con sus asuntos); prueba de punta a punta en producción: invitar → correo en el idioma elegido → fijar
+- **Falta:** prueba de punta a punta en producción: invitar → correo en el idioma elegido → fijar
   contraseña → entrar; reenviar; recuperar desde el login; cambiar contraseña en Mi cuenta. B-020 se cierra con
   esta misma prueba.
 - **Hecho cuando:** todo lo anterior funciona en `bbs.naawaconsulting.com` en ambos idiomas.
