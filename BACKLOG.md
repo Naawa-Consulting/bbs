@@ -49,6 +49,17 @@ _(vacío — mover aquí lo que se esté trabajando)_
 
 ## Ideas
 
+### [B-036] Agente de IA externo para contenido de naawa
+- **Tipo:** idea · **Origen:** usuario · 2026-12-18
+- Agente fuera de la app de BBS que se conecta a la base de datos, hace consultas y con eso crea contenido para
+  naawa (web, LinkedIn, etc.). Uso interno: solo usuarios de naawa, no clientes.
+- Por definir: dónde vive (p. ej. un servidor MCP o una API sobre las RPC de Supabase), cómo autentica a los
+  usuarios de naawa, acceso de solo lectura, y qué puede publicar con nombres de marca (las cifras por marca
+  son sensibles: ver `withBrandPrivacy`). Distinto del módulo Agente actual (`app/agent`, `AGENTE.md`), que es
+  para analistas dentro de BBS.
+- **Hecho cuando:** un usuario de naawa le pide un texto (p. ej. un post de LinkedIn) y el agente lo redacta
+  con datos consultados de BBS, sin que nadie fuera de naawa pueda usarlo.
+
 ### [B-035] Quitar la barra de filtros (Scope Bar) de páginas que no la usan
 - **Tipo:** mejora · **Origen:** usuario · 2026-12-18
 - `AppShell.tsx` muestra la `ScopeBar` en todas las páginas salvo `/auth`. En `/admin` y `/account` no filtra
