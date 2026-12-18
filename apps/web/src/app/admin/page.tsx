@@ -467,8 +467,8 @@ export default function AdminUsersPage() {
             <h2 className="m-0 text-[28px] font-medium leading-tight tracking-[-0.01em]">{t("Invitar usuario", "Invite user")}</h2>
             <p className="m-0 mt-1 font-serif text-[15px] text-prosa">
               {t(
-                "Recibirá un correo para fijar su contraseña. El enlace vence en 24 horas; puedes reenviarlo desde su detalle.",
-                "They will get an email to set their password. The link expires in 24 hours; you can resend it from their details."
+                "Recibirá un correo para fijar su contraseña. Si el enlace vence, puedes reenviarlo desde su detalle.",
+                "They will get an email to set their password. If the link expires, you can resend it from their details."
               )}
             </p>
           </div>
